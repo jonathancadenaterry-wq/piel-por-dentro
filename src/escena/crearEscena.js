@@ -102,7 +102,7 @@ export function crearEscena(lienzo) {
   function actualizarPiezas() {
     actualizarBloque(estado);
     contenido.actualizarContenido(estado);
-    foliculo.grupoGlandula.scale.setScalar(estado.glandula);
+    foliculo.actualizarGlandula(estado);
   }
 
   function dibujar(ahora) {
@@ -117,7 +117,7 @@ export function crearEscena(lienzo) {
       actualizarPiezas();
       if (!enTransicion) render.shadowMap.needsUpdate = true;
     }
-    contenido.animarBacterias(estado.bacterias, ahora);
+    contenido.animarBacterias(estado, ahora);
 
     let avance = 0;
     let escala = estado.gota;
@@ -148,7 +148,7 @@ export function crearEscena(lienzo) {
     // Se vacía la inercia anterior para que el encuadre no se desplace al volver.
     controles.enableDamping = false;
     controles.update();
-    camara.position.setFromSpherical(new Spherical(distanciaInicial, 1.25, 0.27)).add(controles.target);
+    camara.position.setFromSpherical(new Spherical(distanciaInicial, camara.aspect < 1 ? 1.19 : 1.25, 0.27)).add(controles.target);
     controles.update();
     controles.enableDamping = true;
     pedirCuadro();
@@ -172,7 +172,9 @@ export function crearEscena(lienzo) {
     if (!ancho || !alto) return;
     const aspecto = ancho / alto;
     const anterior = distanciaInicial;
-    distanciaInicial = Math.max(alto <= 540 && aspecto > 1 ? 11.8 : 11.1, 12.15 / aspecto);
+    const distanciaPorAltura = alto <= 540 && aspecto > 1 ? 11.8 : 11.1;
+    const distanciaPorAncho = (aspecto < 1 ? 11.58 : 12.15) / aspecto;
+    distanciaInicial = Math.max(distanciaPorAltura, distanciaPorAncho);
     controles.minDistance = Math.max(4.8, distanciaInicial * 0.41);
     controles.maxDistance = distanciaInicial * 1.3;
     camara.aspect = aspecto;

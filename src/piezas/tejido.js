@@ -1,6 +1,7 @@
 import { Color, Group, InstancedMesh, Object3D, SphereGeometry, Vector3 } from 'three';
 import { arcilla, azar, curva, elipsoide, tubo } from './formas.js';
-import { ejeFoliculo, superficie } from './bloque.js';
+import { superficie } from './bloque.js';
+import { ejeFoliculo } from './perfilFoliculo.js';
 
 export function crearTejido() {
   const tejido = new Group();
@@ -27,7 +28,8 @@ export function crearTejido() {
   }
   const grasa = new InstancedMesh(esfera, arcilla(0xffffff), lobulos.length);
   lobulos.forEach(([x, y, z, rx, ry, rz], i) => {
-    muestra.position.set(x, y + (aleatorio() - 0.5) * 0.12, z);
+    const debajoDelFoliculo = y > -1 && z > 0 && Math.abs(x - ejeFoliculo(-0.60)) < 0.36;
+    muestra.position.set(x, y + (aleatorio() - 0.5) * 0.12 - (debajoDelFoliculo ? 0.082 : 0), z);
     muestra.rotation.set(0, (aleatorio() - 0.5) * 0.23, (aleatorio() - 0.5) * 0.65);
     muestra.scale.set(rx * (0.84 + aleatorio() * 0.28), ry * (0.86 + aleatorio() * 0.34), rz);
     muestra.updateMatrix();
@@ -39,11 +41,11 @@ export function crearTejido() {
 
   const arteria = arcilla(0xd25267, { roughness: 0.56 });
   const vena = arcilla(0x5c86b5, { roughness: 0.56 });
-  const entradaArteria = [[0.36, -0.49], [0.96, -0.27], [1.61, -0.40], [2.15, -0.21], [2.89, -0.26]];
+  const entradaArteria = [[0.95, -0.49], [1.17, -0.35], [1.61, -0.40], [2.15, -0.21], [2.89, -0.26]];
   const vasos = [
-    { material: vena, puntos: [[-2.9, -0.43], [-2.48, -0.25], [-1.89, -0.39], [-1.37, -0.32], [-0.99, -0.47]], ramas: [
+    { material: vena, puntos: [[-2.9, -0.43], [-2.48, -0.25], [-1.89, -0.39], [-1.63, -0.35], [-1.46, -0.48]], ramas: [
       [[-2.48, -0.25], [-2.15, -0.07], [-2.08, 0.25], [-1.84, 0.39]],
-      [[-1.37, -0.32], [-1.18, -0.06], [-1.12, 0.18]],
+      [[-1.63, -0.35], [-1.53, -0.10], [-1.43, 0.13]],
     ] },
     { material: arteria, puntos: [[-2.94, -0.12], [-2.54, 0.08], [-2.02, 0.03], [-1.61, 0.15], [-1.38, 0.53]], ramas: [
       [[-2.54, 0.08], [-2.46, 0.38], [-2.56, 0.65]],
@@ -53,7 +55,7 @@ export function crearTejido() {
       [[1.61, -0.40], [1.87, -0.04], [1.74, 0.23], [1.84, 0.55]],
       [[2.15, -0.21], [2.43, 0.06], [2.42, 0.34]],
     ] },
-    { material: vena, puntos: [[0.72, -0.56], [1.27, -0.49], [1.93, -0.53], [2.52, -0.45], [2.93, -0.41]], ramas: [
+    { material: vena, puntos: [[0.96, -0.57], [1.27, -0.49], [1.93, -0.53], [2.52, -0.45], [2.93, -0.41]], ramas: [
       [[1.27, -0.49], [1.42, -0.24], [1.30, -0.02], [1.44, 0.28]],
       [[2.52, -0.45], [2.70, -0.21], [2.72, 0.11], [2.85, 0.24]],
     ] },

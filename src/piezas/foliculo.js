@@ -1,12 +1,13 @@
 import { Group, MathUtils, SphereGeometry, Vector3 } from 'three';
-import { alturaPiel, ejeFoliculo, superficie } from './bloque.js';
+import { superficie } from './bloque.js';
+import { alturaPiel, centroPoroZ, ejeFoliculo, ensancharFoliculo } from './perfilFoliculo.js';
 import { arcilla, curva, elipsoide, mallaParametrica, tubo } from './formas.js';
 
 function pelo(trayecto, radio, material, segmentos) {
   const marcos = trayecto.computeFrenetFrames(segmentos);
   const centros = trayecto.getSpacedPoints(segmentos);
   const punto = new Vector3();
-  const pieza = mallaParametrica(10, segmentos, (u, v) => {
+  return mallaParametrica(10, segmentos, (u, v) => {
     const i = Math.round(v * segmentos);
     const angulo = u * Math.PI * 2;
     const grosor = radio * (1 - 0.96 * MathUtils.smoothstep(v, 0.61, 1));
@@ -14,8 +15,6 @@ function pelo(trayecto, radio, material, segmentos) {
       .addScaledVector(marcos.normals[i], Math.cos(angulo) * grosor)
       .addScaledVector(marcos.binormals[i], Math.sin(angulo) * grosor);
   }, material);
-  pieza.castShadow = true;
-  return pieza;
 }
 
 export function crearFoliculo() {
@@ -26,37 +25,49 @@ export function crearFoliculo() {
   const conducto = arcilla(0xed9c6e);
   const interior = arcilla(0xa54d62);
 
-  const puntosPelo = [-0.42, -0.18, 0.11, 0.40, 0.73, 1.05, 1.34]
-    .map((y) => [ejeFoliculo(y), y, 0.88]);
-  puntosPelo.push([0.45, 1.71, 0.87], [0.53, 2.04, 0.84], [0.68, 2.31, 0.79], [0.88, 2.47, 0.74]);
-  grupo.add(pelo(curva(puntosPelo), 0.056, peloOscuro, 48));
+  const puntosPelo = [-0.52, -0.29, 0.09, 0.46, 0.76, 1.04]
+    .map((y) => [ejeFoliculo(y), y, 0.83]);
+  puntosPelo.push(
+    [ejeFoliculo(alturaPiel), alturaPiel, centroPoroZ],
+    [0.25, 1.73, 0.76], [0.38, 2.04, 0.72], [0.57, 2.31, 0.67], [0.77, 2.47, 0.61],
+  );
+  grupo.add(pelo(curva(puntosPelo), 0.064, peloOscuro, 48));
 
-  const xRaiz = ejeFoliculo(-0.41);
-  const bulbo = elipsoide(raizClara, [xRaiz, -0.39, 0.88], [0.134, 0.17, 0.102]);
-  bulbo.rotation.z = -0.4;
+  const xRaiz = ejeFoliculo(-0.48);
+  const bulbo = elipsoide(raizClara, [xRaiz, -0.46, 0.84], [0.145, 0.19, 0.112]);
+  bulbo.rotation.z = -0.25;
   grupo.add(bulbo);
 
-  grupo.add(tubo(curva([
-    [ejeFoliculo(0.61) + 0.07, 0.61, 0.94],
-    [0.25, 0.65, 1.03], [0.44, 0.58, 1.18], [0.61, 0.65, 1.22],
-  ]), 0.086, conducto, 20, 10));
+  const ladoGlandula = new Group();
+  const alturaConducto = 0.62;
+  const borde = 0.79;
+  ladoGlandula.position.set(borde, alturaConducto, 1.22);
+  ladoGlandula.add(tubo(curva([
+    [-0.30, -0.01, -0.18], [-0.11, -0.015, -0.055], [0.11, 0.035, 0.012], [0.29, 0.06, 0.03],
+  ]), 0.092, conducto, 18, 10));
+  grupo.add(ladoGlandula);
 
   const lobulos = [
-    [0.45, 0.70, 1.18, 0.18, 0.16, 0.14, 0.5],
-    [0.60, 0.78, 1.22, 0.17, 0.20, 0.15, -0.25],
-    [0.77, 0.73, 1.22, 0.21, 0.16, 0.14, 0.28],
-    [0.60, 0.58, 1.25, 0.18, 0.16, 0.14, 0.3],
-    [0.78, 0.52, 1.21, 0.17, 0.17, 0.13, -0.28],
-    [0.46, 0.51, 1.19, 0.15, 0.14, 0.12, 0.28],
+    [0.06, 0.07, 0.02, 0.18, 0.16, 0.14, 0.5],
+    [0.24, 0.18, 0.03, 0.17, 0.20, 0.15, -0.25],
+    [0.44, 0.12, 0.02, 0.21, 0.16, 0.14, 0.28],
+    [0.24, -0.03, 0.06, 0.18, 0.16, 0.14, 0.3],
+    [0.45, -0.09, 0.01, 0.17, 0.17, 0.13, -0.28],
+    [0.09, -0.11, 0, 0.15, 0.14, 0.12, 0.28],
   ];
   const grupoGlandula = new Group();
-  grupoGlandula.position.set(0.30, 0.65, 1.16);
-  grupo.add(grupoGlandula);
+  grupoGlandula.position.set(0.29, 0.04, 0);
+  ladoGlandula.add(grupoGlandula);
   for (const [x, y, z, rx, ry, rz, rotacion] of lobulos) {
-    const lobulo = elipsoide(glandula, [x - 0.30, y - 0.65, z - 1.16], [rx, ry, rz]);
+    const lobulo = elipsoide(glandula, [x, y, z], [rx, ry, rz]);
     lobulo.rotation.z = rotacion;
     lobulo.castShadow = true;
     grupoGlandula.add(lobulo);
+  }
+
+  function actualizarGlandula(estado) {
+    ladoGlandula.position.x = borde + ensancharFoliculo(borde, alturaConducto) * estado.dilatacion;
+    grupoGlandula.scale.setScalar(estado.glandula);
   }
 
   const pelos = [
@@ -76,11 +87,11 @@ export function crearFoliculo() {
   }
 
   const trayectoSebo = curva([
-    [0.25, 0.65, 1.095], [ejeFoliculo(0.64) + 0.06, 0.64, 0.99],
-    [ejeFoliculo(0.86) + 0.045, 0.86, 0.96],
-    [ejeFoliculo(1.12) + 0.045, 1.12, 0.96],
-    [ejeFoliculo(alturaPiel) + 0.048, alturaPiel + 0.03, 0.96],
-    [0.46, 1.49, 0.89], [0.43, 1.47, 0.76],
+    [borde - 0.18, alturaConducto, 1.13], [0.34, 0.65, 1.07],
+    [ejeFoliculo(0.78) + 0.07, 0.78, 0.94],
+    [ejeFoliculo(1.09) + 0.06, 1.09, 0.87],
+    [ejeFoliculo(alturaPiel) + 0.06, alturaPiel + 0.03, centroPoroZ],
+    [0.30, 1.48, centroPoroZ - 0.09], [0.28, 1.46, centroPoroZ - 0.17],
   ]);
   const materialSebo = arcilla(0xffe69a, {
     roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.14, sheen: 0,
@@ -88,8 +99,8 @@ export function crearFoliculo() {
   const gota = elipsoide(materialSebo, trayectoSebo.getPoint(0).toArray(), [0.08, 0.107, 0.078]);
   grupo.add(gota);
 
-  const centroToque = new Vector3(ejeFoliculo(0.59), 0.59, 1.16);
-  const zonaToque = elipsoide(interior, centroToque.toArray(), [0.51, 0.86, 0.25], new SphereGeometry(1, 12, 8));
+  const centroToque = new Vector3(ejeFoliculo(0.42), 0.42, 1.06);
+  const zonaToque = elipsoide(interior, centroToque.toArray(), [0.96, 1.06, 0.41], new SphereGeometry(1, 12, 8));
 
-  return { grupo, grupoGlandula, gota, materialSebo, trayectoSebo, zonaToque };
+  return { grupo, actualizarGlandula, gota, materialSebo, trayectoSebo, zonaToque };
 }
