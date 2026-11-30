@@ -8,9 +8,16 @@
   </head>
   <body>
     <main class="visor">
-      <canvas id="maqueta" aria-label="Maqueta tridimensional de un corte de piel sana"></canvas>
-      <h1 id="nombre"></h1>
-      <button id="reiniciar" type="button" disabled>Vista inicial</button>
+      <canvas id="maqueta" aria-label="Maqueta tridimensional de un corte de piel"></canvas>
+      <h1 id="nombre" aria-live="polite"></h1>
+      <div class="controles">
+        <button id="reiniciar" type="button" disabled>Vista inicial</button>
+        <nav id="selector" aria-label="Pasos de la maqueta" hidden>
+          <button id="anterior" type="button" aria-label="Paso anterior">◀</button>
+          <div id="numeros"></div>
+          <button id="siguiente" type="button" aria-label="Paso siguiente">▶</button>
+        </nav>
+      </div>
     </main>
     <script type="module" src="/src/main.js"></script>
   </body>

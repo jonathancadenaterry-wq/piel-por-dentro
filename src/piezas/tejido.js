@@ -39,6 +39,7 @@ export function crearTejido() {
 
   const arteria = arcilla(0xd25267, { roughness: 0.56 });
   const vena = arcilla(0x5c86b5, { roughness: 0.56 });
+  const entradaArteria = [[0.36, -0.49], [0.96, -0.27], [1.61, -0.40], [2.15, -0.21], [2.89, -0.26]];
   const vasos = [
     { material: vena, puntos: [[-2.9, -0.43], [-2.48, -0.25], [-1.89, -0.39], [-1.37, -0.32], [-0.99, -0.47]], ramas: [
       [[-2.48, -0.25], [-2.15, -0.07], [-2.08, 0.25], [-1.84, 0.39]],
@@ -48,7 +49,7 @@ export function crearTejido() {
       [[-2.54, 0.08], [-2.46, 0.38], [-2.56, 0.65]],
       [[-2.02, 0.03], [-1.89, -0.15], [-1.55, -0.20]],
     ] },
-    { material: arteria, puntos: [[0.36, -0.49], [0.96, -0.27], [1.61, -0.40], [2.15, -0.21], [2.89, -0.26]], ramas: [
+    { material: arteria, puntos: entradaArteria, ramas: [
       [[1.61, -0.40], [1.87, -0.04], [1.74, 0.23], [1.84, 0.55]],
       [[2.15, -0.21], [2.43, 0.06], [2.42, 0.34]],
     ] },
@@ -96,5 +97,7 @@ export function crearTejido() {
   }
   tejido.add(poros);
 
-  return tejido;
+  const recorridoGlobulos = curva(entradaArteria.map(([x, y], i) =>
+    [x, y, 1.26 + Math.sin(i * 1.4) * 0.016]).reverse());
+  return { tejido, recorridoGlobulos };
 }

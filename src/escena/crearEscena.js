@@ -6,8 +6,10 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { basePiel, crearBloque } from '../piezas/bloque.js';
+import { crearContenidoFoliculo } from '../piezas/contenidoFoliculo.js';
 import { crearFoliculo } from '../piezas/foliculo.js';
 import { crearTejido } from '../piezas/tejido.js';
+import { animarPasos } from '../pasos/animarPasos.js';
 
 function crearSombraDeContacto() {
   const lienzo = document.createElement('canvas');
@@ -59,9 +61,16 @@ export function crearEscena(lienzo) {
 
   escena.add(crearSombraDeContacto());
 
-  const { grupo, gota, trayectoSebo, zonaToque } = crearFoliculo();
+  const foliculo = crearFoliculo();
+  const { gota, trayectoSebo, zonaToque } = foliculo;
+  const { bloque, actualizarBloque } = crearBloque();
+  const { tejido, recorridoGlobulos } = crearTejido();
+  const contenido = crearContenidoFoliculo(foliculo.materialSebo, recorridoGlobulos);
   zonaToque.updateMatrixWorld();
-  escena.add(crearBloque(), crearTejido(), grupo);
+  escena.add(bloque, tejido, foliculo.grupo, contenido.grupo);
+  const animacion = animarPasos();
+  const { estado } = animacion;
+  actualizarPiezas();
 
   const camara = new PerspectiveCamera(34, 1, 0.1, 120);
   const controles = new OrbitControls(camara, lienzo);
@@ -80,6 +89,8 @@ export function crearEscena(lienzo) {
   let distanciaInicial;
   let cuadro;
   let inicioGota;
+  let vistaPendiente = false;
+  let enTransicion = false;
   const punto = new Vector3();
   const puntero = new Vector2();
   const rayo = new Raycaster();
@@ -88,23 +99,49 @@ export function crearEscena(lienzo) {
     cuadro ??= requestAnimationFrame(dibujar);
   }
 
+  function actualizarPiezas() {
+    actualizarBloque(estado);
+    contenido.actualizarContenido(estado);
+    foliculo.grupoGlandula.scale.setScalar(estado.glandula);
+  }
+
   function dibujar(ahora) {
     cuadro = undefined;
-    controles.update();
+    // La animación de las piezas no vuelve a activar la inercia de la cámara.
+    if (vistaPendiente) {
+      vistaPendiente = false;
+      controles.update();
+    }
+    if (enTransicion) {
+      enTransicion = animacion.actualizar(ahora);
+      actualizarPiezas();
+      if (!enTransicion) render.shadowMap.needsUpdate = true;
+    }
+    contenido.animarBacterias(estado.bacterias, ahora);
+
+    let avance = 0;
+    let escala = estado.gota;
     if (inicioGota !== undefined) {
       const segundos = (ahora - inicioGota) / 1000;
-      const avance = MathUtils.smootherstep(segundos, 0, 1.65);
-      gota.position.copy(trayectoSebo.getPoint(avance, punto));
-      const escala = 1 - MathUtils.smoothstep(segundos, 1.65, 2.08);
-      gota.scale.set(0.08 * escala, 0.107 * escala, 0.078 * escala);
-      if (segundos < 2.08) pedirCuadro();
-      else {
+      if (segundos < 2.08) {
+        avance = MathUtils.smootherstep(segundos, 0, 1.65);
+        escala *= 1 - MathUtils.smoothstep(segundos, 1.65, 2.08);
+      } else {
         inicioGota = undefined;
-        gota.position.copy(trayectoSebo.getPoint(0, punto));
-        gota.scale.set(0.08, 0.107, 0.078);
       }
     }
+    gota.visible = escala > 0.001;
+    gota.position.copy(trayectoSebo.getPoint(avance, punto));
+    gota.scale.set(0.08 * escala, 0.107 * escala, 0.078 * escala);
+
+    if (enTransicion || inicioGota !== undefined || estado.bacterias > 0.001) pedirCuadro();
     render.render(escena, camara);
+  }
+
+  function cambiarPaso(indice) {
+    animacion.moverA(indice, performance.now());
+    enTransicion = true;
+    pedirCuadro();
   }
 
   function restaurarVista() {
@@ -118,6 +155,7 @@ export function crearEscena(lienzo) {
   }
 
   function tocarFoliculo(x, y) {
+    if (estado.gota !== 1 || enTransicion) return;
     const cuadroLienzo = lienzo.getBoundingClientRect();
     puntero.set((x - cuadroLienzo.left) / cuadroLienzo.width * 2 - 1,
       1 - (y - cuadroLienzo.top) / cuadroLienzo.height * 2);
@@ -149,8 +187,11 @@ export function crearEscena(lienzo) {
     } else restaurarVista();
   }
 
-  controles.addEventListener('change', pedirCuadro);
+  controles.addEventListener('change', () => {
+    vistaPendiente = true;
+    pedirCuadro();
+  });
   ajustarTamano();
   new ResizeObserver(ajustarTamano).observe(lienzo);
-  return { restaurarVista, tocarFoliculo };
+  return { restaurarVista, tocarFoliculo, cambiarPaso };
 }

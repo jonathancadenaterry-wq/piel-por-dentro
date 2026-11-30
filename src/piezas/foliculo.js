@@ -49,11 +49,14 @@ export function crearFoliculo() {
     [0.78, 0.52, 1.21, 0.17, 0.17, 0.13, -0.28],
     [0.46, 0.51, 1.19, 0.15, 0.14, 0.12, 0.28],
   ];
+  const grupoGlandula = new Group();
+  grupoGlandula.position.set(0.30, 0.65, 1.16);
+  grupo.add(grupoGlandula);
   for (const [x, y, z, rx, ry, rz, rotacion] of lobulos) {
-    const lobulo = elipsoide(glandula, [x, y, z], [rx, ry, rz]);
+    const lobulo = elipsoide(glandula, [x - 0.30, y - 0.65, z - 1.16], [rx, ry, rz]);
     lobulo.rotation.z = rotacion;
     lobulo.castShadow = true;
-    grupo.add(lobulo);
+    grupoGlandula.add(lobulo);
   }
 
   const pelos = [
@@ -88,5 +91,5 @@ export function crearFoliculo() {
   const centroToque = new Vector3(ejeFoliculo(0.59), 0.59, 1.16);
   const zonaToque = elipsoide(interior, centroToque.toArray(), [0.51, 0.86, 0.25], new SphereGeometry(1, 12, 8));
 
-  return { grupo, gota, trayectoSebo, zonaToque };
+  return { grupo, grupoGlandula, gota, materialSebo, trayectoSebo, zonaToque };
 }

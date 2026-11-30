@@ -48,10 +48,6 @@ body {
 }
 
 #reiniciar {
-  position: absolute;
-  left: 50%;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(18px, 5vh, 50px));
-  transform: translateX(-50%);
   padding: 0 1.4rem;
   min-height: 48px;
   white-space: nowrap;
@@ -68,12 +64,66 @@ body {
 
 #reiniciar:active { background: #e0f2f9; }
 
-#reiniciar:focus-visible {
+#reiniciar:focus-visible, #selector button:focus-visible {
   outline: 3px solid #285d7b;
-  outline-offset: 4px;
+  outline-offset: -3px;
 }
 
 #reiniciar:disabled { display: none; }
+
+.controles {
+  position: absolute;
+  inset-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px));
+  bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(10px, 2.6vh, 26px));
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+#reiniciar, #selector { pointer-events: auto; }
+
+#selector:not([hidden]) {
+  --espacio: clamp(1px, .5vw, 4px);
+  display: grid;
+  width: min(100%, 540px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 9fr) minmax(0, 1fr);
+  gap: var(--espacio);
+  padding: 3px;
+  border: 1px solid #fff;
+  border-radius: 20px;
+  background: #f5fcfff0;
+  box-shadow: 0 5px 18px #39748a24;
+}
+
+#numeros {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: var(--espacio);
+}
+
+#selector button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  color: #20516a;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#selector button[aria-current], #selector button:active:not(:disabled) {
+  background: #275c77;
+  color: #fff;
+}
+
+#selector button:disabled {
+  color: #738d99;
+  opacity: .58;
+  cursor: default;
+}
 
 @media (orientation: landscape) and (max-height: 540px) {
   #nombre {
@@ -82,8 +132,13 @@ body {
   }
 
   #reiniciar {
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
     min-height: 44px;
     font-size: .9rem;
+  }
+
+  .controles {
+    grid-template-columns: auto minmax(0, 540px);
+    justify-content: center;
+    align-items: center;
   }
 }
