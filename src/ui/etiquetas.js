@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 
 const zonas = {
   arribaIzquierda: [-0.65, -1],
@@ -25,6 +25,7 @@ const partes = [
 
 const margen = 6;
 const punto = new Vector3();
+const proyectado = new Vector3();
 
 function seCruzan(a, b) {
   return a.x < b.x + b.ancho + margen && a.x + a.ancho + margen > b.x
@@ -41,27 +42,50 @@ function cruzaLinea(caja, { x, y, dx, dy }) {
 
 function colocar(etiqueta, limite, ocupados, colocadas) {
   const { x, y, ancho, alto, direcciones } = etiqueta;
-  for (const distancia of [15, 29, 47, 70]) {
-    for (const [dx, dy] of direcciones) {
-      const caja = {
-        x: Math.min(limite.derecha - ancho, Math.max(limite.izquierda, x + dx * (distancia + ancho / 2) - ancho / 2)),
-        y: y + dy * (distancia + alto / 2) - alto / 2,
-        ancho,
-        alto,
-      };
-      if (caja.y < limite.arriba || caja.y + alto > limite.abajo
-        || ocupados.some((otra) => seCruzan(caja, otra))) continue;
+  const ultimoX = limite.derecha - ancho;
+  const ultimoY = limite.abajo - alto;
+  if (ultimoX < limite.izquierda || ultimoY < limite.arriba) return;
 
-      const linea = {
-        x, y,
-        dx: Math.min(caja.x + ancho - 5, Math.max(caja.x + 5, x)) - x,
-        dy: Math.min(caja.y + alto - 5, Math.max(caja.y + 5, y)) - y,
-      };
-      if (!colocadas.some((otra) => cruzaLinea(otra.caja, linea) || cruzaLinea(caja, otra.linea))) {
-        return { caja, linea };
-      }
+  function posicionEn(cx, cy) {
+    const caja = { x: cx, y: cy, ancho, alto };
+    if (ocupados.some((otra) => seCruzan(caja, otra))) return;
+    const linea = {
+      x, y,
+      dx: Math.min(cx + ancho - 5, Math.max(cx + 5, x)) - x,
+      dy: Math.min(cy + alto - 5, Math.max(cy + 5, y)) - y,
+    };
+    if (!colocadas.some((otra) => cruzaLinea(otra.caja, linea) || cruzaLinea(caja, otra.linea))) {
+      return { caja, linea };
     }
   }
+
+  for (const distancia of [15, 29, 47, 70, 96]) {
+    for (const [dx, dy] of direcciones) {
+      const cx = Math.min(ultimoX, Math.max(limite.izquierda, x + dx * (distancia + ancho / 2) - ancho / 2));
+      const cy = Math.min(ultimoY, Math.max(limite.arriba, y + dy * (distancia + alto / 2) - alto / 2));
+      const posicion = posicionEn(cx, cy);
+      if (posicion) return posicion;
+    }
+  }
+
+  // Entre las posiciones preferidas aún puede quedar espacio en pantallas bajas.
+  let masCercana;
+  let menorDistancia = Infinity;
+  for (let cy = limite.arriba; ; cy = Math.min(ultimoY, cy + margen)) {
+    for (let cx = limite.izquierda; ; cx = Math.min(ultimoX, cx + margen)) {
+      const distancia = (cx + ancho / 2 - x) ** 2 + (cy + alto / 2 - y) ** 2;
+      if (distancia < menorDistancia) {
+        const posicion = posicionEn(cx, cy);
+        if (posicion) {
+          masCercana = posicion;
+          menorDistancia = distancia;
+        }
+      }
+      if (cx === ultimoX) break;
+    }
+    if (cy === ultimoY) break;
+  }
+  return masCercana;
 }
 
 export function crearEtiquetas(lista, titulo, controles) {
@@ -82,6 +106,8 @@ export function crearEtiquetas(lista, titulo, controles) {
   let alto;
   let limite;
   let medir = true;
+  const ultimaVista = new Matrix4();
+  const ultimaProyeccion = new Matrix4();
   const observador = new ResizeObserver(() => { medir = true; });
   observador.observe(lista.parentElement);
   observador.observe(titulo);
@@ -92,8 +118,11 @@ export function crearEtiquetas(lista, titulo, controles) {
     medir = true;
   }
 
-  function actualizar(camara, anclajes) {
-    if (lista.hidden) return;
+  function actualizar(camara, anclajes, esVisible, cambiaGeometria) {
+    if (lista.hidden || (!medir && !cambiaGeometria && ultimaVista.equals(camara.matrixWorld)
+      && ultimaProyeccion.equals(camara.projectionMatrix))) return;
+    ultimaVista.copy(camara.matrixWorld);
+    ultimaProyeccion.copy(camara.projectionMatrix);
     if (medir) {
       const vista = lista.getBoundingClientRect();
       ancho = vista.width;
@@ -115,12 +144,18 @@ export function crearEtiquetas(lista, titulo, controles) {
 
     const ocupados = [];
     for (const etiqueta of etiquetas) {
-      anclajes[etiqueta.id](punto).project(camara);
-      etiqueta.x = (punto.x + 1) * ancho / 2;
-      etiqueta.y = (1 - punto.y) * alto / 2;
-      etiqueta.enVista = Math.abs(punto.x) <= 1 && Math.abs(punto.z) <= 1
-        && etiqueta.y >= limite.arriba && etiqueta.y <= limite.abajo;
-      if (etiqueta.enVista) ocupados.push({ x: etiqueta.x - 3, y: etiqueta.y - 3, ancho: 6, alto: 6 });
+      etiqueta.enVista = anclajes[etiqueta.id].some(({ pieza, punto: ubicar }) => {
+        ubicar(punto);
+        proyectado.copy(punto).project(camara);
+        const x = (proyectado.x + 1) * ancho / 2;
+        const y = (1 - proyectado.y) * alto / 2;
+        if (Math.abs(proyectado.z) > 1 || x < 3 || x > ancho - 3
+          || y < limite.arriba || y > limite.abajo || !esVisible(camara, punto, pieza)) return false;
+        etiqueta.x = x;
+        etiqueta.y = y;
+        ocupados.push({ x: x - 3, y: y - 3, ancho: 6, alto: 6 });
+        return true;
+      });
     }
 
     const colocadas = [];

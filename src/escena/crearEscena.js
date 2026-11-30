@@ -10,6 +10,7 @@ import { crearContenidoFoliculo } from '../piezas/contenidoFoliculo.js';
 import { crearFoliculo } from '../piezas/foliculo.js';
 import { crearTejido } from '../piezas/tejido.js';
 import { animarPasos } from '../pasos/animarPasos.js';
+import { comprobarVisibilidad } from './visibilidad.js';
 
 function crearSombraDeContacto() {
   const lienzo = document.createElement('canvas');
@@ -69,6 +70,7 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
   const contenido = crearContenidoFoliculo(foliculo.materialSebo, recorridoGlobulos);
   zonaToque.updateMatrixWorld();
   escena.add(bloque, tejido, foliculo.grupo, contenido.grupo);
+  const esVisible = comprobarVisibilidad(bloque, tejido, foliculo.grupo, contenido.grupo);
   const animacion = animarPasos();
   const { estado } = animacion;
   actualizarPiezas();
@@ -108,6 +110,7 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
 
   function dibujar(ahora) {
     cuadro = undefined;
+    const cambiaGeometria = enTransicion || inicioGota !== undefined;
     // La animación de las piezas no vuelve a activar la inercia de la cámara.
     if (vistaPendiente) {
       vistaPendiente = false;
@@ -137,7 +140,7 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
 
     if (enTransicion || inicioGota !== undefined || estado.bacterias > 0.001) pedirCuadro();
     render.render(escena, camara);
-    actualizarEtiquetas(camara, anclajes);
+    actualizarEtiquetas(camara, anclajes, esVisible, cambiaGeometria);
   }
 
   function cambiarPaso(indice) {

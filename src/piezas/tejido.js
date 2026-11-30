@@ -3,6 +3,8 @@ import { arcilla, azar, curva, elipsoide, tubo } from './formas.js';
 import { superficie } from './bloque.js';
 import { ejeFoliculo } from './perfilFoliculo.js';
 
+const preferenciaGrasa = new Vector3(0.86, -0.9, 1.13);
+
 export function crearTejido() {
   const tejido = new Group();
   const aleatorio = azar(303);
@@ -38,10 +40,10 @@ export function crearTejido() {
   });
   grasa.receiveShadow = true;
   tejido.add(grasa);
-  // Un lóbulo frontal de la fila superior queda visible sobre el selector.
-  const indiceGrasa = lobulos.findIndex(([x, y, z]) => x > 0.6 && y > -1 && z > 0);
-  grasa.getMatrixAt(indiceGrasa, muestra.matrix);
-  const puntoGrasa = new Vector3(0, 0, 0.92).applyMatrix4(muestra.matrix);
+  const puntosGrasa = lobulos.map((_, i) => {
+    grasa.getMatrixAt(i, muestra.matrix);
+    return new Vector3().setFromMatrixPosition(muestra.matrix);
+  }).sort((a, b) => a.distanceToSquared(preferenciaGrasa) - b.distanceToSquared(preferenciaGrasa));
 
   const arteria = arcilla(0xd25267, { roughness: 0.56 });
   const vena = arcilla(0x5c86b5, { roughness: 0.56 });
@@ -65,11 +67,16 @@ export function crearTejido() {
     ] },
   ];
 
+  const redVascular = new Group();
+  tejido.add(redVascular);
+  const trayectosVasos = [];
   function vaso(puntos, radio, material) {
     const trayecto = curva(puntos.map(([x, y], i) => [x, y, 1.193 + Math.sin(i * 1.4) * 0.016]));
-    tejido.add(tubo(trayecto, radio, material, 22, 8));
+    if (puntos === entradaArteria) trayectosVasos.unshift(trayecto);
+    else trayectosVasos.push(trayecto);
+    redVascular.add(tubo(trayecto, radio, material, 22, 8));
     const extremo = trayecto.getPoint(1);
-    tejido.add(elipsoide(material, extremo.toArray(), [radio, radio, radio], esfera));
+    redVascular.add(elipsoide(material, extremo.toArray(), [radio, radio, radio], esfera));
   }
 
   for (const { material, puntos, ramas } of vasos) {
@@ -106,8 +113,14 @@ export function crearTejido() {
   const recorridoGlobulos = curva(entradaArteria.map(([x, y], i) =>
     [x, y, 1.26 + Math.sin(i * 1.4) * 0.016]).reverse());
   const anclajes = {
-    grasa: (destino) => destino.copy(puntoGrasa),
-    vasos: (destino) => recorridoGlobulos.getPoint(0.32, destino),
+    grasa: puntosGrasa.map((punto) => ({
+      pieza: grasa,
+      punto: (destino) => grasa.localToWorld(destino.copy(punto)),
+    })),
+    vasos: trayectosVasos.flatMap((trayecto) => [0.70, 0.45, 0.25].map((t) => ({
+      pieza: redVascular,
+      punto: (destino) => redVascular.localToWorld(trayecto.getPoint(t, destino)),
+    }))),
   };
   return { tejido, recorridoGlobulos, anclajes };
 }

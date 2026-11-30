@@ -47,9 +47,9 @@ function unionGrasa(x, z) {
 }
 
 const capas = [
-  { color: 0xe6a146, interior: 0xe6a146, inferior: () => basePiel, superior: unionGrasa, filas: 9 },
-  { color: 0xefaaaf, interior: 0x9d4860, inferior: unionGrasa, superior: unionEpidermis, filas: 52 },
-  { color: 0xf8af91, interior: 0xaa5165, inferior: unionEpidermis, superior: superficie, filas: 16 },
+  { nombre: 'hipodermis', anclaje: [-2.68, -1.04], color: 0xe6a146, interior: 0xe6a146, inferior: () => basePiel, superior: unionGrasa, filas: 9 },
+  { nombre: 'dermis', anclaje: [-2.77, 0.53], color: 0xefaaaf, interior: 0x9d4860, inferior: unionGrasa, superior: unionEpidermis, filas: 52 },
+  { nombre: 'epidermis', anclaje: [-2.12, 1.15], color: 0xf8af91, interior: 0xaa5165, inferior: unionEpidermis, superior: superficie, filas: 16 },
 ];
 
 const deformaciones = ['dilatacion', 'cerrado', 'abierto', 'inflamacion', 'pus'];
@@ -113,7 +113,25 @@ function anclarVertice(pieza, x, y, z) {
       menorDistancia = distancia;
     }
   }
-  return (destino) => pieza.getVertexPosition(indice, destino);
+  return muestraVertice(pieza, indice);
+}
+
+function muestraVertice(pieza, indice) {
+  return {
+    pieza,
+    punto: (destino) => pieza.localToWorld(pieza.getVertexPosition(indice, destino)),
+  };
+}
+
+function muestrasDeCapa(pieza, columnas, filas) {
+  const muestras = [];
+  // Varios puntos de cada cara permiten señalar la capa aunque el zoom recorte el bloque.
+  for (const v of [0.5, 0.27, 0.73, 0.12, 0.88]) {
+    const fila = Math.round(v * filas) * (columnas + 1);
+    const paso = columnas === 152 ? 4 : 5;
+    for (let u = paso; u < columnas; u += paso) muestras.push(muestraVertice(pieza, fila + u));
+  }
+  return muestras;
 }
 
 export function crearBloque() {
@@ -129,6 +147,7 @@ export function crearBloque() {
   ];
 
   for (const [indice, capa] of capas.entries()) {
+    const puntosCapa = anclajes[capa.nombre] = [];
     const epidermis = indice === 2 ? { map: mapa, bumpMap: mapa, bumpScale: 0.018 } : {};
     const material = arcilla(0xffffff, { vertexColors: true, ...epidermis });
     const colorCapa = new Color(capa.color);
@@ -137,7 +156,9 @@ export function crearBloque() {
     for (const [cara, posicion] of caras.entries()) {
       const frente = cara === 0;
       const horizontal = cara % 2 === 0;
-      const crearCara = (forma) => mallaParametrica(frente ? 152 : 64, frente ? capa.filas : 10, (u, v) => {
+      const columnas = frente ? 152 : 64;
+      const filas = frente ? capa.filas : 10;
+      const crearCara = (forma) => mallaParametrica(columnas, filas, (u, v) => {
         const yGuia = MathUtils.lerp(capa.inferior(0, fondo), capa.superior(0, fondo), v);
         const [x, z] = redondear(...(frente ? [columnaFrontal(u, yGuia), fondo] : posicion(u)));
         const y = MathUtils.lerp(capa.inferior(x, z), capa.superior(x, z), v);
@@ -174,14 +195,15 @@ export function crearBloque() {
         agregarMorfos(pieza, crearCara);
         piezasDeformables.push(pieza);
       }
-      if (frente && indice === 0) {
-        anclajes.hipodermis = anclarVertice(pieza, -2.68, -1.04, fondo + 0.18);
-      } else if (frente && indice === 1) {
-        anclajes.dermis = anclarVertice(pieza, -2.77, 0.53, fondo);
-        anclajes.foliculo = anclarVertice(pieza, -0.88, -0.32, fondo);
-      } else if (frente) {
-        anclajes.epidermis = anclarVertice(pieza, -2.12, 1.15, fondo);
+      if (frente) {
+        puntosCapa.push(anclarVertice(pieza, ...capa.anclaje, fondo));
+        if (indice === 1) {
+          anclajes.foliculo = [[-0.88, -0.32], [-0.98, -0.10], [0.45, -0.32], [0.56, -0.06]]
+            .map(([x, y]) => anclarVertice(pieza, x, y, fondo));
+        }
       }
+      // La cara posterior queda fuera del recorrido de la cámara.
+      if (cara !== 2) puntosCapa.push(...muestrasDeCapa(pieza, columnas, filas));
       pieza.receiveShadow = true;
       pieza.castShadow = true;
       bloque.add(pieza);
@@ -216,7 +238,8 @@ export function crearBloque() {
       piezasDeformables.push(tapa);
       const x = ejeFoliculo(alturaPiel);
       const z = centroPoroZ;
-      anclajes.poro = anclarVertice(tapa, x, superficie(x, z) - 0.145, z);
+      anclajes.poro = [[-0.10, 0.12], [0.10, 0.12], [0, 0.16], [-0.15, 0], [0.15, 0], [0, -0.14]]
+        .map(([dx, dz]) => anclarVertice(tapa, x + dx, superficie(x + dx, z + dz), z + dz));
     }
     tapa.castShadow = true;
     tapa.receiveShadow = true;
