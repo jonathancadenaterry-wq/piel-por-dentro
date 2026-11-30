@@ -1,4 +1,4 @@
-import { Color, Group, MathUtils } from 'three';
+import { Color, Group, MathUtils, Vector3 } from 'three';
 import { arcilla, mallaParametrica } from './formas.js';
 import { texturaCelulas } from './texturaCelulas.js';
 import {
@@ -100,8 +100,25 @@ function agregarMorfos(pieza, crearMalla) {
   pieza.updateMorphTargets();
 }
 
+function anclarVertice(pieza, x, y, z) {
+  const posiciones = pieza.geometry.getAttribute('position');
+  const objetivo = new Vector3(x, y, z);
+  const punto = new Vector3();
+  let indice = 0;
+  let menorDistancia = Infinity;
+  for (let i = 0; i < posiciones.count; i++) {
+    const distancia = punto.fromBufferAttribute(posiciones, i).distanceToSquared(objetivo);
+    if (distancia < menorDistancia) {
+      indice = i;
+      menorDistancia = distancia;
+    }
+  }
+  return (destino) => pieza.getVertexPosition(indice, destino);
+}
+
 export function crearBloque() {
   const bloque = new Group();
+  const anclajes = {};
   const piezasDeformables = [];
   const mapa = texturaCelulas();
   const caras = [
@@ -157,6 +174,14 @@ export function crearBloque() {
         agregarMorfos(pieza, crearCara);
         piezasDeformables.push(pieza);
       }
+      if (frente && indice === 0) {
+        anclajes.hipodermis = anclarVertice(pieza, -2.68, -1.04, fondo + 0.18);
+      } else if (frente && indice === 1) {
+        anclajes.dermis = anclarVertice(pieza, -2.77, 0.53, fondo);
+        anclajes.foliculo = anclarVertice(pieza, -0.88, -0.32, fondo);
+      } else if (frente) {
+        anclajes.epidermis = anclarVertice(pieza, -2.12, 1.15, fondo);
+      }
       pieza.receiveShadow = true;
       pieza.castShadow = true;
       bloque.add(pieza);
@@ -189,6 +214,9 @@ export function crearBloque() {
     if (arriba) {
       agregarMorfos(tapa, crearTapa);
       piezasDeformables.push(tapa);
+      const x = ejeFoliculo(alturaPiel);
+      const z = centroPoroZ;
+      anclajes.poro = anclarVertice(tapa, x, superficie(x, z) - 0.145, z);
     }
     tapa.castShadow = true;
     tapa.receiveShadow = true;
@@ -201,5 +229,5 @@ export function crearBloque() {
     }
   }
 
-  return { bloque, actualizarBloque };
+  return { bloque, actualizarBloque, anclajes };
 }

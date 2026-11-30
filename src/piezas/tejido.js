@@ -38,6 +38,10 @@ export function crearTejido() {
   });
   grasa.receiveShadow = true;
   tejido.add(grasa);
+  // Un lóbulo frontal de la fila superior queda visible sobre el selector.
+  const indiceGrasa = lobulos.findIndex(([x, y, z]) => x > 0.6 && y > -1 && z > 0);
+  grasa.getMatrixAt(indiceGrasa, muestra.matrix);
+  const puntoGrasa = new Vector3(0, 0, 0.92).applyMatrix4(muestra.matrix);
 
   const arteria = arcilla(0xd25267, { roughness: 0.56 });
   const vena = arcilla(0x5c86b5, { roughness: 0.56 });
@@ -101,5 +105,9 @@ export function crearTejido() {
 
   const recorridoGlobulos = curva(entradaArteria.map(([x, y], i) =>
     [x, y, 1.26 + Math.sin(i * 1.4) * 0.016]).reverse());
-  return { tejido, recorridoGlobulos };
+  const anclajes = {
+    grasa: (destino) => destino.copy(puntoGrasa),
+    vasos: (destino) => recorridoGlobulos.getPoint(0.32, destino),
+  };
+  return { tejido, recorridoGlobulos, anclajes };
 }

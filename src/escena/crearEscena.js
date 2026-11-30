@@ -30,7 +30,7 @@ function crearSombraDeContacto() {
   return sombra;
 }
 
-export function crearEscena(lienzo) {
+export function crearEscena(lienzo, actualizarEtiquetas) {
   const escena = new Scene();
   const render = new WebGLRenderer({ canvas: lienzo, antialias: true, alpha: true });
   render.toneMapping = ACESFilmicToneMapping;
@@ -63,8 +63,9 @@ export function crearEscena(lienzo) {
 
   const foliculo = crearFoliculo();
   const { gota, trayectoSebo, zonaToque } = foliculo;
-  const { bloque, actualizarBloque } = crearBloque();
-  const { tejido, recorridoGlobulos } = crearTejido();
+  const { bloque, actualizarBloque, anclajes: anclajesBloque } = crearBloque();
+  const { tejido, recorridoGlobulos, anclajes: anclajesTejido } = crearTejido();
+  const anclajes = { ...anclajesBloque, ...anclajesTejido, ...foliculo.anclajes };
   const contenido = crearContenidoFoliculo(foliculo.materialSebo, recorridoGlobulos);
   zonaToque.updateMatrixWorld();
   escena.add(bloque, tejido, foliculo.grupo, contenido.grupo);
@@ -136,6 +137,7 @@ export function crearEscena(lienzo) {
 
     if (enTransicion || inicioGota !== undefined || estado.bacterias > 0.001) pedirCuadro();
     render.render(escena, camara);
+    actualizarEtiquetas(camara, anclajes);
   }
 
   function cambiarPaso(indice) {
@@ -195,5 +197,5 @@ export function crearEscena(lienzo) {
   });
   ajustarTamano();
   new ResizeObserver(ajustarTamano).observe(lienzo);
-  return { restaurarVista, tocarFoliculo, cambiarPaso };
+  return { restaurarVista, tocarFoliculo, cambiarPaso, pedirCuadro };
 }

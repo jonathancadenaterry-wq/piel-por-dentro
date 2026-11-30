@@ -9,9 +9,16 @@
   <body>
     <main class="visor">
       <canvas id="maqueta" aria-label="Maqueta tridimensional de un corte de piel"></canvas>
+      <ul id="etiquetas" aria-label="Partes de la piel" hidden></ul>
       <h1 id="nombre" aria-live="polite"></h1>
       <div class="controles">
-        <button id="reiniciar" type="button" disabled>Vista inicial</button>
+        <div class="opciones">
+          <button id="reiniciar" type="button" disabled>Vista inicial</button>
+          <button id="nombres" type="button" role="switch" aria-checked="false" aria-controls="etiquetas" hidden>
+            <span class="interruptor" aria-hidden="true"></span>
+            Nombres
+          </button>
+        </div>
         <nav id="selector" aria-label="Pasos de la maqueta" hidden>
           <button id="anterior" type="button" aria-label="Paso anterior">◀</button>
           <div id="numeros"></div>

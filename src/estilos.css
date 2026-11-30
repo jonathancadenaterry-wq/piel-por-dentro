@@ -33,6 +33,62 @@ body {
 
 #maqueta:active { cursor: grabbing; }
 
+#etiquetas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  margin: 0;
+  padding: 0;
+  padding-inline: max(6px, env(safe-area-inset-left, 0px)) max(6px, env(safe-area-inset-right, 0px));
+  list-style: none;
+  pointer-events: none;
+}
+
+.etiqueta-texto, .etiqueta-indicador {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.etiqueta-texto {
+  z-index: 1;
+  padding: 4px 8px;
+  border: 1px solid #fff;
+  border-radius: 999px;
+  background: #f5fcfff5;
+  color: #20516a;
+  box-shadow: 0 2px 7px #183e582c;
+  font: 600 .75rem/1.15 system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+.etiqueta-indicador {
+  color: #285d7b;
+  transform-origin: 0 0;
+}
+
+.etiqueta-indicador::before, .etiqueta-indicador::after {
+  content: '';
+  position: absolute;
+  background: currentColor;
+}
+
+.etiqueta-indicador::before {
+  top: -3px;
+  left: -3px;
+  width: 6px;
+  height: 6px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+}
+
+.etiqueta-indicador::after {
+  top: -0.5px;
+  left: 2px;
+  width: var(--longitud);
+  height: 1px;
+}
+
 #nombre {
   position: absolute;
   top: calc(env(safe-area-inset-top, 0px) + clamp(24px, 7vh, 76px));
@@ -47,7 +103,7 @@ body {
   pointer-events: none;
 }
 
-#reiniciar {
+#reiniciar, #nombres {
   padding: 0 1.4rem;
   min-height: 48px;
   white-space: nowrap;
@@ -62,9 +118,9 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-#reiniciar:active { background: #e0f2f9; }
+#reiniciar:active, #nombres:active { background: #e0f2f9; }
 
-#reiniciar:focus-visible, #selector button:focus-visible {
+#reiniciar:focus-visible, #nombres:focus-visible, #selector button:focus-visible {
   outline: 3px solid #285d7b;
   outline-offset: -3px;
 }
@@ -81,7 +137,39 @@ body {
   pointer-events: none;
 }
 
-#reiniciar, #selector { pointer-events: auto; }
+.opciones {
+  display: flex;
+  gap: 8px;
+}
+
+#reiniciar, #nombres, #selector { pointer-events: auto; }
+
+#nombres:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 14px;
+}
+
+.interruptor {
+  width: 31px;
+  height: 18px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #718c9b;
+}
+
+.interruptor::before {
+  content: '';
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+#nombres[aria-checked="true"] .interruptor { background: #275c77; }
+#nombres[aria-checked="true"] .interruptor::before { transform: translateX(13px); }
 
 #selector:not([hidden]) {
   --espacio: clamp(1px, .5vw, 4px);
@@ -131,7 +219,7 @@ body {
     font-size: clamp(1.65rem, 7.5vh, 2.65rem);
   }
 
-  #reiniciar {
+  #reiniciar, #nombres {
     min-height: 44px;
     font-size: .9rem;
   }
