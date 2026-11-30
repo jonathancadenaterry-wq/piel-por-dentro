@@ -77,15 +77,24 @@ export function crearFoliculo() {
     [-0.72, -0.71, 0.74, 0.35], [0.75, -0.61, 0.45, 0.26],
     [1.58, 0.34, 0.58, 0.31], [2.41, -0.42, 0.69, -0.29],
   ];
+  const anclajesPelo = [0.94, 0.86, 0.76, 0.68, 0.40, 0.26].map((t) => ({
+    pieza: peloPrincipal,
+    punto: (destino) => peloPrincipal.localToWorld(trayectoPelo.getPoint(t, destino)),
+  }));
   for (const [x, z, largo, inclinacion] of pelos) {
     const y = superficie(x, z);
     const poro = elipsoide(interior, [x, y, z], [0.060, 0.012, 0.047]);
     grupo.add(poro);
-    grupo.add(pelo(curva([
+    const trayecto = curva([
       [x, y, z], [x + inclinacion * 0.14, y + largo * 0.37, z - 0.02],
       [x + inclinacion * 0.52, y + largo * 0.76, z - 0.066],
       [x + inclinacion, y + largo, z - 0.10],
-    ]), 0.032, peloOscuro, 18));
+    ]);
+    const hebra = pelo(trayecto, 0.032, peloOscuro, 18);
+    grupo.add(hebra);
+    for (const t of [0.70, 0.44, 0.20, 0.08]) {
+      anclajesPelo.push({ pieza: hebra, punto: (destino) => hebra.localToWorld(trayecto.getPoint(t, destino)) });
+    }
   }
 
   const trayectoSebo = curva([
@@ -105,10 +114,7 @@ export function crearFoliculo() {
   const zonaToque = elipsoide(interior, centroToque.toArray(), [0.96, 1.06, 0.41], new SphereGeometry(1, 12, 8));
 
   const anclajes = {
-    pelo: [0.94, 0.86, 0.76, 0.68, 0.40, 0.26].map((t) => ({
-      pieza: peloPrincipal,
-      punto: (destino) => peloPrincipal.localToWorld(trayectoPelo.getPoint(t, destino)),
-    })),
+    pelo: anclajesPelo,
     glandula: [2, 3, 1, 4, 0, 5].map((i) => {
       const pieza = grupoGlandula.children[i];
       return { pieza: grupoGlandula, punto: (destino) => pieza.getWorldPosition(destino) };

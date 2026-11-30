@@ -123,13 +123,37 @@ function muestraVertice(pieza, indice) {
   };
 }
 
-function muestrasDeCapa(pieza, columnas, filas) {
+function muestrasDeCapa(pieza, columnas, filas, nombre, frente) {
   const muestras = [];
+  const posiciones = pieza.geometry.getAttribute('position');
   // Varios puntos de cada cara permiten señalar la capa aunque el zoom recorte el bloque.
-  for (const v of [0.5, 0.27, 0.73, 0.12, 0.88]) {
+  for (const v of [0.5, 0.27, 0.73, 0.12, 0.88, 0, 1]) {
     const fila = Math.round(v * filas) * (columnas + 1);
     const paso = columnas === 152 ? 4 : 5;
-    for (let u = paso; u < columnas; u += paso) muestras.push(muestraVertice(pieza, fila + u));
+    for (let u = paso; u < columnas; u += paso) {
+      const i = fila + u;
+      const y = posiciones.getY(i);
+      if (frente && nombre === 'dermis'
+        && Math.abs(posiciones.getX(i) - ejeFoliculo(y)) < perfilFoliculo(y).radio) continue;
+      muestras.push(muestraVertice(pieza, i));
+    }
+  }
+  return muestras;
+}
+
+function muestrasDelFoliculo(pieza, columnas, filas) {
+  const posiciones = pieza.geometry.getAttribute('position');
+  const muestras = [];
+  // Los dos lados del labio y la pared interior pueden quedar a la vista por separado.
+  for (let fila = 3; fila < filas; fila += 3) {
+    for (let columna = 53; columna <= 99; columna += 3) {
+      const i = fila * (columnas + 1) + columna;
+      const y = posiciones.getY(i);
+      const { radio } = perfilFoliculo(y);
+      if (radio > 0 && Math.abs(posiciones.getX(i) - ejeFoliculo(y)) <= radio * 0.94) {
+        muestras.push(muestraVertice(pieza, i));
+      }
+    }
   }
   return muestras;
 }
@@ -198,12 +222,21 @@ export function crearBloque() {
       if (frente) {
         puntosCapa.push(anclarVertice(pieza, ...capa.anclaje, fondo));
         if (indice === 1) {
-          anclajes.foliculo = [[-0.88, -0.32], [-0.98, -0.10], [0.45, -0.32], [0.56, -0.06]]
-            .map(([x, y]) => anclarVertice(pieza, x, y, fondo));
+          anclajes.foliculo = [
+            ...[[-0.88, -0.32], [-0.98, -0.10], [0.45, -0.32], [0.56, -0.06]]
+              .map(([x, y]) => anclarVertice(pieza, x, y, fondo)),
+            ...muestrasDelFoliculo(pieza, columnas, filas),
+          ];
+        }
+        if (indice === 2) {
+          // El borde de la boca también se ve desde el corte frontal.
+          anclajes.poro = [1.38, 1.35, 1.32, 1.29].flatMap((y) =>
+            [0, -0.06, 0.06, -0.12, 0.12].map((dx) =>
+              anclarVertice(pieza, ejeFoliculo(y) + dx, y, fondo)));
         }
       }
       // La cara posterior queda fuera del recorrido de la cámara.
-      if (cara !== 2) puntosCapa.push(...muestrasDeCapa(pieza, columnas, filas));
+      if (cara !== 2) puntosCapa.push(...muestrasDeCapa(pieza, columnas, filas, capa.nombre, frente));
       pieza.receiveShadow = true;
       pieza.castShadow = true;
       bloque.add(pieza);
@@ -238,8 +271,9 @@ export function crearBloque() {
       piezasDeformables.push(tapa);
       const x = ejeFoliculo(alturaPiel);
       const z = centroPoroZ;
-      anclajes.poro = [[-0.10, 0.12], [0.10, 0.12], [0, 0.16], [-0.15, 0], [0.15, 0], [0, -0.14]]
-        .map(([dx, dz]) => anclarVertice(tapa, x + dx, superficie(x + dx, z + dz), z + dz));
+      const borde = [[-0.10, 0.12], [0.10, 0.12], [0, 0.16], [-0.15, 0], [0.15, 0], [0, -0.14]];
+      anclajes.poro.unshift(...borde.map(([dx, dz]) =>
+        anclarVertice(tapa, x + dx, superficie(x + dx, z + dz), z + dz)));
     }
     tapa.castShadow = true;
     tapa.receiveShadow = true;

@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, CanvasTexture, DirectionalLight, HemisphereLight, MathUtils, Mesh,
+  ACESFilmicToneMapping, Box3, CanvasTexture, DirectionalLight, HemisphereLight, MathUtils, Mesh,
   PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Raycaster, Scene,
   MeshBasicMaterial, Spherical, TOUCH, Vector2, Vector3, WebGLRenderer,
 } from 'three';
@@ -70,6 +70,20 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
   const contenido = crearContenidoFoliculo(foliculo.materialSebo, recorridoGlobulos);
   zonaToque.updateMatrixWorld();
   escena.add(bloque, tejido, foliculo.grupo, contenido.grupo);
+  // La envolvente incluye las deformaciones y deja libre el tejido al colocar los rótulos.
+  const silueta = new Box3().setFromObject(bloque);
+  const aristas = [];
+  // Cada arista conecta dos esquinas que solo difieren en un eje.
+  for (const x of [silueta.min.x, silueta.max.x]) {
+    for (const y of [silueta.min.y, silueta.max.y]) {
+      for (const z of [silueta.min.z, silueta.max.z]) {
+        const origen = new Vector3(x, y, z);
+        if (x === silueta.min.x) aristas.push([origen, new Vector3(silueta.max.x, y, z)]);
+        if (y === silueta.min.y) aristas.push([origen, new Vector3(x, silueta.max.y, z)]);
+        if (z === silueta.min.z) aristas.push([origen, new Vector3(x, y, silueta.max.z)]);
+      }
+    }
+  }
   const esVisible = comprobarVisibilidad(bloque, tejido, foliculo.grupo, contenido.grupo);
   const animacion = animarPasos();
   const { estado } = animacion;
@@ -140,7 +154,7 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
 
     if (enTransicion || inicioGota !== undefined || estado.bacterias > 0.001) pedirCuadro();
     render.render(escena, camara);
-    actualizarEtiquetas(camara, anclajes, esVisible, cambiaGeometria);
+    actualizarEtiquetas(camara, anclajes, esVisible, cambiaGeometria, aristas);
   }
 
   function cambiarPaso(indice) {
