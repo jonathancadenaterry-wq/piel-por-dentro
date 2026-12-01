@@ -72,7 +72,7 @@ function vasoCortado(ctx, x, y, colores, radio) {
   ctx.fill();
 }
 
-function pintarRedVascular(ctx, min, max, techo, fondo, tronco) {
+function pintarRedVascular(ctx, min, max, techo, fondo, tronco, juntoAlCuello) {
   const largo = max - min;
   const alto = (x) => Math.min(techo(x) - 0.18, 0.66 + 0.046 * Math.sin(x * 3.8) + 0.022 * Math.cos(x * 8));
   const piso = (x) => Math.max(fondo(x) + 0.14, -0.46 + 0.07 * Math.sin(x * 3 + 1));
@@ -104,17 +104,33 @@ function pintarRedVascular(ctx, min, max, techo, fondo, tronco) {
 
   // Cada máximo del contorno real de la dermis recibe un asa capilar.
   const papilas = [];
+  let asaDelCuello;
   for (let x = min + 0.07; x < max - 0.06; x += 0.012) {
     const y = techo(x);
     if (y < techo(x - 0.012) || y <= techo(x + 0.012)) continue;
+    papilas.push([x, y]);
+    const punta = y - 0.024;
+    if (juntoAlCuello && x < ejeFoliculo(punta) + perfilFoliculo(punta).radio * 1.09) {
+      // El asa se inclina hacia la cresta y sigue el hombro exterior de la vaina.
+      // Se pinta después de limpiar la abertura para conservar las dos ramas.
+      asaDelCuello = [
+        [x + 0.60, alto(x + 0.60)], [x + 0.50, y - 0.25], [x + 0.35, y - 0.22],
+        [x + 0.25, y - 0.21], [x + 0.207, y - 0.215], [x + 0.154, y - 0.169],
+        [x + 0.125, y - 0.117], [x + 0.058, y - 0.035],
+        [x + 0.033, y - 0.016], [x + 0.009, y - 0.022],
+        [x + 0.022, y - 0.056], [x + 0.066, y - 0.103], [x + 0.112, y - 0.166],
+        [x + 0.155, y - 0.229], [x + 0.21, y - 0.26], [x + 0.28, y - 0.283],
+        [x + 0.48, y - 0.37], [x + 0.57, alto(x + 0.57) - 0.066],
+      ];
+      continue;
+    }
     vaso(ctx, [
       [x - 0.082, alto(x - 0.082)], [x - 0.056, y - 0.18], [x - 0.037, y - 0.057],
-      [x + 0.012, y - 0.024], [x + 0.054, y - 0.052], [x + 0.068, y - 0.16],
+      [x + 0.012, punta], [x + 0.054, y - 0.052], [x + 0.068, y - 0.16],
       [x + 0.094, alto(x + 0.094) - 0.066],
     ], rojo, 0.012);
-    papilas.push([x, y]);
   }
-  return papilas;
+  return { papilas, asaDelCuello };
 }
 
 function pintarNervios(ctx, min, max, papilas, tronco, invertir) {
@@ -163,8 +179,10 @@ export function texturaDermis(largo, cara, techo, fondo) {
   const zonas = cara === 0
     ? [[-limite, -0.31, arteriaIzquierda], [0.23, limite, entradaArteria]]
     : [[-limite, limite]];
+  let asaPendiente;
   for (const [i, [min, max, tronco]] of zonas.entries()) {
-    const papilas = pintarRedVascular(ctx, min, max, techo, fondo, tronco);
+    const { papilas, asaDelCuello } = pintarRedVascular(ctx, min, max, techo, fondo, tronco, cara === 0 && i === 1);
+    asaPendiente ??= asaDelCuello;
     pintarNervios(ctx, min, max, papilas, cara === 0 ? troncosNervios[i].slice(2) : undefined, cara === 0 && i === 1);
   }
 
@@ -184,6 +202,7 @@ export function texturaDermis(largo, cara, techo, fondo) {
       ctx.fillRect(centro - radio * 1.09, y - altoDermis / alto, radio * 2.18, altoDermis / alto);
     }
   }
+  if (asaPendiente) vaso(ctx, asaPendiente, rojo, 0.011);
   return mapaDe(ctx);
 }
 

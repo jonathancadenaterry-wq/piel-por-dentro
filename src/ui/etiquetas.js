@@ -211,42 +211,76 @@ function obstruye(a, b) {
     || b.tramos.some((tramo) => seCruzan(tramo, a.caja));
 }
 
+function filtrarCompatibles(opcion, rotulos) {
+  return rotulos.map(({ id, opciones }) => ({
+    id, opciones: opciones.filter((otra) => !obstruye(opcion, otra)),
+  }));
+}
+
+function repartirOpciones(ordenadas) {
+  const zonas = new Map();
+  for (const opcion of ordenadas) {
+    const { x, y } = opcion.caja;
+    const zona = `${Math.floor(x / 36)},${Math.floor(y / 28)}`;
+    if (!zonas.has(zona)) zonas.set(zona, []);
+    const candidatas = zonas.get(zona);
+    if (candidatas.length < 3) candidatas.push(opcion);
+  }
+  return [...new Set([...zonas.values()].flat().concat(ordenadas.slice(0, 80)))];
+}
+
 function acomodar(rotulos) {
   const visibles = rotulos.filter(({ opciones }) => opciones.length);
+  const primeras = visibles.map(({ id, opciones }) => ({ id, opciones: opciones.slice(0, 160) }));
   const colocados = new Map();
   let mejor = new Map();
   let intentos = 144;
 
-  function probar(pendientes, completos) {
+  function probar(pendientes, completos, reservarEspacio = false) {
     if (colocados.size > mejor.size) mejor = new Map(colocados);
     if (!pendientes.length || colocados.size + pendientes.length <= mejor.size || --intentos < 0) return;
     // Se ubica primero el rótulo que tiene menos alternativas en el espacio disponible.
     pendientes.sort((a, b) => a.opciones.length - b.opciones.length);
     const [{ id, opciones }, ...resto] = pendientes;
-    const orden = opciones.map((opcion) => {
+    const orden = [];
+    for (const opcion of opciones) {
       let cruces = 0;
       for (const otra of colocados.values()) {
         if (opcion.tramos.some((a) => otra.tramos.some((b) => seCruzan(a, b)))) cruces++;
       }
-      return { opcion, costo: opcion.costo + cruces * 52 };
-    }).sort((a, b) => a.costo - b.costo);
-    for (const { opcion } of orden) {
-      const compatibles = resto.map(({ id, opciones }) => ({
-        id, opciones: opciones.filter((otra) => !obstruye(opcion, otra)),
-      }));
+      let costo = opcion.costo + cruces * 52;
+      let alternativas;
+      if (reservarEspacio) {
+        alternativas = filtrarCompatibles(opcion, resto);
+        if (alternativas.some(({ opciones }) => !opciones.length)) continue;
+        // Con poco espacio, se prefieren rutas que dejen alternativas a los demás rótulos.
+        costo -= 65 * alternativas.reduce((suma, { opciones }) => suma + Math.log1p(opciones.length), 0);
+      }
+      orden.push({ opcion, costo, alternativas });
+    }
+    orden.sort((a, b) => a.costo - b.costo);
+    for (const { opcion, alternativas } of orden) {
+      const compatibles = alternativas ?? filtrarCompatibles(opcion, resto);
       if (completos && compatibles.some(({ opciones }) => !opciones.length)) continue;
       colocados.set(id, opcion);
-      probar(compatibles.filter(({ opciones }) => opciones.length), completos);
+      probar(compatibles.filter(({ opciones }) => opciones.length), completos, reservarEspacio);
       colocados.delete(id);
       if (mejor.size === visibles.length || intentos < 0) return;
     }
     if (!completos) probar(resto, false);
   }
 
-  probar(visibles, true);
+  probar(primeras, true);
+  if (mejor.size < visibles.length) {
+    // Muchas rutas cortas pueden competir por el mismo rincón al girar la maqueta.
+    // En ese caso se recuperan rutas hacia otras zonas, con las mismas reglas de trazado.
+    intentos = 144;
+    const repartidas = visibles.map(({ id, opciones }) => ({ id, opciones: repartirOpciones(opciones) }));
+    probar(repartidas, true, true);
+  }
   if (mejor.size < visibles.length) {
     intentos = 72;
-    probar(visibles, false);
+    probar(primeras, false);
   }
   return mejor;
 }
@@ -346,7 +380,7 @@ export function crearEtiquetas(lista, titulo, controles) {
       for (const [preferencia, ancla] of etiqueta.anclajes.entries()) {
         buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertura, interfaz, opciones);
       }
-      return { id: etiqueta.id, opciones: [...opciones.values()].sort((a, b) => a.costo - b.costo).slice(0, 160) };
+      return { id: etiqueta.id, opciones: [...opciones.values()].sort((a, b) => a.costo - b.costo) };
     }));
     for (const { id, elemento, texto, punto, lineas } of etiquetas) {
       const posicion = posiciones.get(id);
