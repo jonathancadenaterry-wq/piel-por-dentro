@@ -8,10 +8,13 @@ import { arteriaIzquierda, azulVasos, desnivelVena, entradaArteria, rojoVasos } 
 const arterias = [arteriaIzquierda, entradaArteria];
 
 function crearVasos(grupo, color, vena = false) {
+  const radio = vena ? 0.043 : 0.049;
   const tramos = arterias.map((puntos) => ({
-    radio: vena ? 0.043 : 0.049,
-    trayecto: curva(puntos.map(([x, y], i) =>
-      [x, y - (vena ? desnivelVena : 0), fondoPiel - 0.010 - 0.015 * Math.sin(i * 1.3) ** 2])),
+    radio,
+    // El tramo pintado continúa por la esquina redondeada del bloque.
+    trayecto: curva(puntos.map(([x, y]) => [
+      Math.max(x, -2.92), y - (vena ? desnivelVena : 0), fondoPiel - radio * 0.72,
+    ])),
     segmentos: 24,
   }));
   const vasos = tubos(tramos, arcilla(color, { roughness: 0.63, sheen: 0.035 }), 7);
@@ -39,7 +42,7 @@ export function crearTejido() {
     anclajes: {
       ...anatomia.anclajes,
       hipodermis: hipodermis.anclajes,
-      vasos: [...hipodermis.vasos, ...rojos, ...azules],
+      vasos: [...rojos, ...azules],
     },
   };
 }

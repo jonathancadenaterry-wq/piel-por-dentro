@@ -155,7 +155,7 @@ function buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertur
         if ((codo - borde) * signo < 0) continue;
         let costo = Math.abs(codo - normal) + 7 * distancia + preferencia * 3;
         if (!recto) costo += Math.abs(extremo - lateral) + 7;
-        if (id === 'hipodermis' && cy < y - alto) costo += 32;
+        if (id === 'hipodermis' && cy + alto < y) costo += 750;
         // Se conservan rutas hacia zonas distintas para poder recolocar otros rótulos.
         const zona = [Math.round(cx / 17), Math.round(cy / 15), vertical, Math.round(lateral / 13)].join(',');
         if (costo >= (opciones.get(zona)?.costo ?? Infinity)) continue;
@@ -239,8 +239,9 @@ function acomodar(rotulos) {
   function probar(pendientes, completos, reservarEspacio = false) {
     if (colocados.size > mejor.size) mejor = new Map(colocados);
     if (!pendientes.length || colocados.size + pendientes.length <= mejor.size || --intentos < 0) return;
-    // Se ubica primero el rótulo que tiene menos alternativas en el espacio disponible.
-    pendientes.sort((a, b) => a.opciones.length - b.opciones.length);
+    // Se reserva sitio abajo para la grasa antes de acomodar los rótulos más limitados.
+    pendientes.sort((a, b) => Number(b.id === 'hipodermis') - Number(a.id === 'hipodermis')
+      || a.opciones.length - b.opciones.length);
     const [{ id, opciones }, ...resto] = pendientes;
     const orden = [];
     for (const opcion of opciones) {
@@ -293,7 +294,6 @@ export function crearEtiquetas(lista, titulo, controles) {
     const lineas = Array.from({ length: 2 }, () => document.createElement('span'));
     texto.className = 'etiqueta-texto';
     if (id === 'hipodermis') texto.classList.add('etiqueta-hipodermis');
-    if (id === 'musculo') texto.classList.add('etiqueta-musculo');
     texto.textContent = nombre;
     punto.className = 'etiqueta-punto';
     punto.setAttribute('aria-hidden', 'true');
