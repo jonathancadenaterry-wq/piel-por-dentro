@@ -3,7 +3,7 @@ import { arcilla, azar, curva, elipsoide, tubo } from './formas.js';
 import { superficie } from './bloque.js';
 import { ejeFoliculo } from './perfilFoliculo.js';
 
-const preferenciaGrasa = new Vector3(0.86, -0.9, 1.13);
+const preferenciaGrasa = new Vector3(-2.8, -1.27, 1.13);
 
 export function crearTejido() {
   const tejido = new Group();
@@ -113,7 +113,7 @@ export function crearTejido() {
   const recorridoGlobulos = curva(entradaArteria.map(([x, y], i) =>
     [x, y, 1.26 + Math.sin(i * 1.4) * 0.016]).reverse());
   const anclajes = {
-    grasa: puntosGrasa.map((punto) => ({
+    hipodermis: puntosGrasa.map((punto) => ({
       pieza: grasa,
       punto: (destino) => grasa.localToWorld(destino.copy(punto)),
     })),

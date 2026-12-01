@@ -12,6 +12,7 @@ const zonas = {
 };
 
 const partes = [
+  ['hipodermis', 'Hipodermis (grasa)', 'abajo', 'abajoIzquierda', 'izquierda'],
   ['pelo', 'Pelo', 'arribaDerecha', 'arriba', 'derecha'],
   ['poro', 'Poro', 'arribaIzquierda', 'arriba', 'arribaDerecha'],
   ['epidermis', 'Epidermis', 'arribaIzquierda', 'arriba', 'izquierda'],
@@ -19,8 +20,6 @@ const partes = [
   ['glandula', 'Glándula sebácea', 'arribaDerecha', 'derecha', 'arriba'],
   ['foliculo', 'Folículo', 'abajoIzquierda', 'abajo', 'izquierda'],
   ['vasos', 'Vasos sanguíneos', 'derecha', 'abajoDerecha', 'arribaDerecha'],
-  ['hipodermis', 'Hipodermis', 'abajoIzquierda', 'abajo', 'izquierda'],
-  ['grasa', 'Grasa', 'abajoDerecha', 'abajo', 'derecha'],
 ];
 
 const margen = 6;
@@ -69,7 +68,7 @@ function proyectarSilueta(aristas, camara, ancho, alto) {
 }
 
 function colocar(etiqueta, limite, ocupados, colocadas, silueta, interfaz) {
-  const { x, y, ancho, alto, direcciones } = etiqueta;
+  const { id, x, y, ancho, alto, direcciones } = etiqueta;
   const ultimoX = limite.derecha - ancho;
   const ultimoY = limite.abajo - alto;
   if (ultimoX < limite.izquierda || ultimoY < limite.arriba) return;
@@ -90,6 +89,8 @@ function colocar(etiqueta, limite, ocupados, colocadas, silueta, interfaz) {
       cubierta += Math.max(0, Math.min(cx + ancho, silueta.derecha[fila]) - Math.max(cx, silueta.izquierda[fila]));
     }
     let costo = Math.hypot(linea.dx, linea.dy) + Math.abs(linea.dx) * 0.6 + 400 * cubierta / ancho;
+    // Un conector ascendente puede atravesar toda la piel desde la capa inferior.
+    if (id === 'hipodermis') costo += 6 * Math.max(0, y - cy - alto / 2);
     if (costo >= menorCosto) return;
     if (colocadas.some((otra) => cruzaLinea(otra.caja, linea) || cruzaLinea(caja, otra.linea))) costo += 500;
     if (colocadas.some((otra) => seCruzanLineas(otra.linea, linea))) costo += 90;
@@ -127,6 +128,7 @@ export function crearEtiquetas(lista, titulo, controles) {
     const texto = document.createElement('span');
     const indicador = document.createElement('span');
     texto.className = 'etiqueta-texto';
+    if (id === 'hipodermis') texto.classList.add('etiqueta-hipodermis');
     texto.textContent = nombre;
     indicador.className = 'etiqueta-indicador';
     indicador.setAttribute('aria-hidden', 'true');

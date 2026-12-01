@@ -69,6 +69,13 @@ body {
   }
 }
 
+@media (orientation: landscape) and (max-width: 640px) {
+  .etiqueta-hipodermis {
+    padding-inline: 5px;
+    font-size: .625rem;
+  }
+}
+
 .etiqueta-indicador {
   color: #285d7b;
   transform-origin: 0 0;

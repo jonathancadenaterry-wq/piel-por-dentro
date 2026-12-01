@@ -64,14 +64,18 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
 
   const foliculo = crearFoliculo();
   const { gota, trayectoSebo, zonaToque } = foliculo;
-  const { bloque, actualizarBloque, anclajes: anclajesBloque } = crearBloque();
+  const { bloque, actualizarBloque, anclajes: anclajesBloque, alturaMaxima } = crearBloque();
   const { tejido, recorridoGlobulos, anclajes: anclajesTejido } = crearTejido();
-  const anclajes = { ...anclajesBloque, ...anclajesTejido, ...foliculo.anclajes };
+  const anclajes = {
+    ...anclajesBloque, ...anclajesTejido, ...foliculo.anclajes,
+    hipodermis: [...anclajesTejido.hipodermis, ...anclajesBloque.hipodermis],
+  };
   const contenido = crearContenidoFoliculo(foliculo.materialSebo, recorridoGlobulos);
   zonaToque.updateMatrixWorld();
   escena.add(bloque, tejido, foliculo.grupo, contenido.grupo);
   // La envolvente incluye las deformaciones y deja libre el tejido al colocar los rótulos.
   const silueta = new Box3().setFromObject(bloque);
+  silueta.max.y = alturaMaxima;
   const aristas = [];
   // Cada arista conecta dos esquinas que solo difieren en un eje.
   for (const x of [silueta.min.x, silueta.max.x]) {

@@ -53,11 +53,13 @@ const capas = [
 ];
 
 const deformaciones = ['dilatacion', 'cerrado', 'abierto', 'inflamacion', 'pus'];
+const deformacionesTapa = [...deformaciones, 'puntoBlanco'];
 const colorPared = new Color(0xffcfae);
 const colorLabio = new Color(0xe6a69b);
 const colorPoro = new Color(0x9c5062);
 const colorInflamado = new Color(0xde566e);
 const colorComedon = new Color(0xffebcb);
+const colorPuntoBlanco = new Color(0xfffcf5);
 const colorPus = new Color(0xfff3d4);
 
 function deformar(punto, forma, frente, arriba = false) {
@@ -79,19 +81,19 @@ function deformar(punto, forma, frente, arriba = false) {
     color.lerp(colorInflamado, arriba ? 0.83 * Math.exp(-((distanciaPoro / 0.65) ** 2)) : hinchazon * 0.82);
   } else if (forma === 'pus') {
     punto.y += 0.16 * boca ** 3 * juntoALaBoca;
-    if (arriba) color.lerp(colorPus, boca ** 5);
   }
   return punto;
 }
 
-function agregarMorfos(pieza, crearMalla) {
+function agregarMorfos(pieza, crearMalla, formas = deformaciones) {
   const geometria = pieza.geometry;
   geometria.morphTargetsRelative = true;
-  for (const forma of deformaciones) {
+  for (const forma of formas) {
     const objetivo = crearMalla(forma).geometry;
     for (const atributo of ['position', 'normal', 'color']) {
       const base = geometria.getAttribute(atributo);
       const diferencia = objetivo.getAttribute(atributo);
+      diferencia.name = forma;
       for (let i = 0; i < diferencia.array.length; i++) diferencia.array[i] -= base.array[i];
       (geometria.morphAttributes[atributo] ??= []).push(diferencia);
     }
@@ -243,6 +245,7 @@ export function crearBloque() {
     }
   }
 
+  let tapaSuperior;
   for (const arriba of [true, false]) {
     const material = arcilla(arriba ? 0xffffff : 0xe6a146, { vertexColors: arriba });
     const colorTapa = new Color(0xf7ab91);
@@ -253,8 +256,11 @@ export function crearBloque() {
       const [x, z] = redondear(xPlano, zPlano);
       const radio = radioPoro * (forma === 'abierto' ? 1.31 : 1);
       const distancia = Math.hypot(x - centroPoroX, (z - centroPoroZ) * 1.15);
-      const embudo = arriba && forma !== 'cerrado' ? 1 - MathUtils.smoothstep(distancia, 0, radio) : 0;
-      const bordePoro = arriba && forma !== 'cerrado'
+      const conPus = forma === 'pus';
+      const bulto = conPus || forma === 'puntoBlanco';
+      const poroAbierto = arriba && forma !== 'cerrado' && !bulto;
+      const embudo = poroAbierto ? 1 - MathUtils.smoothstep(distancia, 0, radio) : 0;
+      const bordePoro = poroAbierto
         ? 0.22 * (1 - MathUtils.smoothstep(distancia, radio * 0.30, radio * 1.12))
         : 0;
       const punto = {
@@ -263,11 +269,28 @@ export function crearBloque() {
         z: arriba ? z : z * 0.979,
         color: arriba ? colorTapa.clone().lerp(colorPoro, Math.max(bordePoro, embudo ** 0.65 * 0.98)) : undefined,
       };
+      if (arriba && bulto) {
+        if (conPus) deformar(punto, 'inflamacion', false, true);
+        // El relieve se desvanece antes del borde del corte, donde se une a la cara frontal.
+        const dx = x - centroPoroX;
+        const dz = z - centroPoroZ;
+        const perfil = Math.hypot(dx / (conPus ? 0.98 : 0.62), (dz + 0.05) / (conPus ? 0.44 : 0.39));
+        const relieve = 1 - MathUtils.smoothstep(perfil, 0, 1);
+        punto.y += relieve * (conPus ? 0.68 : 0.51);
+        if (conPus) punto.color.lerp(colorInflamado, 0.65 * relieve);
+        // La punta clara queda ligeramente hacia el frente y a un lado del pelo.
+        const distanciaPunta = Math.hypot(dx + 0.075, (dz - 0.055) * 1.45);
+        const punta = 1 - MathUtils.smoothstep(distanciaPunta, 0.085, conPus ? 0.30 : 0.225);
+        punto.y += 0.045 * punta;
+        punto.color.lerp(conPus ? colorPus : colorPuntoBlanco, punta);
+        return punto;
+      }
       return forma ? deformar(punto, forma, false, arriba) : punto;
     }, material, !arriba);
     const tapa = crearTapa();
     if (arriba) {
-      agregarMorfos(tapa, crearTapa);
+      agregarMorfos(tapa, crearTapa, deformacionesTapa);
+      tapaSuperior = tapa;
       piezasDeformables.push(tapa);
       const x = ejeFoliculo(alturaPiel);
       const z = centroPoroZ;
@@ -284,7 +307,21 @@ export function crearBloque() {
     for (const pieza of piezasDeformables) {
       deformaciones.forEach((forma, i) => { pieza.morphTargetInfluences[i] = estado[forma]; });
     }
+    const pesos = tapaSuperior.morphTargetInfluences;
+    const indices = tapaSuperior.morphTargetDictionary;
+    // Los dos bultos ya incluyen el cierre, y el de pus incluye la inflamación de la superficie.
+    pesos[indices.puntoBlanco] = estado.puntoBlanco;
+    pesos[indices.cerrado] = Math.max(0, estado.cerrado - (estado.puntoBlanco + estado.pus));
+    pesos[indices.inflamacion] = Math.max(0, estado.inflamacion - estado.pus);
   }
 
-  return { bloque, actualizarBloque, anclajes };
+  // El pus alcanza la mayor altura. Three.js reserva espacio para sumar todos los morfos.
+  const posiciones = tapaSuperior.geometry.getAttribute('position');
+  const relievePus = tapaSuperior.geometry.morphAttributes.position[tapaSuperior.morphTargetDictionary.pus];
+  let alturaMaxima = -Infinity;
+  for (let i = 0; i < posiciones.count; i++) {
+    alturaMaxima = Math.max(alturaMaxima, posiciones.getY(i) + relievePus.getY(i));
+  }
+
+  return { bloque, actualizarBloque, anclajes, alturaMaxima };
 }
