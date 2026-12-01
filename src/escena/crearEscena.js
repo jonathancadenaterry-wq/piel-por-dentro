@@ -65,10 +65,11 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
   const foliculo = crearFoliculo();
   const { gota, trayectoSebo, zonaToque } = foliculo;
   const { bloque, actualizarBloque, anclajes: anclajesBloque, contornos } = crearBloque();
-  const { tejido, recorridoGlobulos, actualizarMusculo, anclajes: anclajesTejido } = crearTejido();
+  const { tejido, recorridoGlobulos, actualizarTejido, anclajes: anclajesTejido } = crearTejido();
   const anclajes = {
     ...anclajesBloque, ...anclajesTejido, ...foliculo.anclajes,
-    hipodermis: [...anclajesTejido.hipodermis, ...anclajesBloque.hipodermis],
+    hipodermis: [...anclajesTejido.hipodermis.slice(0, 2), ...anclajesBloque.hipodermis, ...anclajesTejido.hipodermis.slice(2)],
+    vasos: [...anclajesBloque.vasos, ...anclajesTejido.vasos],
   };
   const contenido = crearContenidoFoliculo(foliculo.materialSebo, recorridoGlobulos);
   zonaToque.updateMatrixWorld();
@@ -108,8 +109,8 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
   function actualizarPiezas() {
     actualizarBloque(estado);
     contenido.actualizarContenido(estado);
-    foliculo.actualizarGlandula(estado);
-    actualizarMusculo(estado);
+    foliculo.actualizarFoliculo(estado);
+    actualizarTejido(estado);
   }
 
   function dibujar(ahora) {

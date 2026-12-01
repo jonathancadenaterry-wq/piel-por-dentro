@@ -1,7 +1,7 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { azar } from './formas.js';
 import { ejeFoliculo, perfilFoliculo } from './perfilFoliculo.js';
-import { arteriaIzquierda, desnivelVena, entradaArteria, troncosNervios } from './redesDermis.js';
+import { alturaVasosInferior, alturaVasosSuperior, arteriaIzquierda, desnivelVena, entradaArteria, troncosNervios, vasosPequenos } from './redesDermis.js';
 
 const rojo = ['#a84535', '#f92e28'];
 const azul = ['#3d557e', '#225ad9'];
@@ -72,10 +72,10 @@ function vasoCortado(ctx, x, y, colores, radio) {
   ctx.fill();
 }
 
-function pintarRedVascular(ctx, min, max, techo, fondo, tronco, juntoAlCuello) {
+function pintarRedVascular(ctx, min, max, techo, fondo, tronco, ladoFoliculo) {
   const largo = max - min;
-  const alto = (x) => Math.min(techo(x) - 0.18, 0.66 + 0.046 * Math.sin(x * 3.8) + 0.022 * Math.cos(x * 8));
-  const piso = (x) => Math.max(fondo(x) + 0.14, -0.46 + 0.07 * Math.sin(x * 3 + 1));
+  const alto = (x) => alturaVasosSuperior(x, techo);
+  const piso = (x) => alturaVasosInferior(x, fondo);
   const segmentos = Math.ceil(largo / 0.13);
   const puntos = (altura) => Array.from({ length: segmentos + 1 }, (_, i) => {
     const x = min + i * largo / segmentos;
@@ -95,42 +95,43 @@ function pintarRedVascular(ctx, min, max, techo, fondo, tronco, juntoAlCuello) {
       Math.abs(punto[0] - x) < Math.abs(cerca[0] - x) ? punto : cerca) ?? [x, piso(x)];
     const desvio = 0.21 * Math.sin(i * 2.1 + 0.73);
     const yMedia = 0.09 + 0.065 * Math.sin(i * 2.4);
-    pareja([base, [x - 0.36 * desvio, yMedia - 0.25], [x + desvio, yMedia + 0.05],
-      [x + 0.27, alto(x + 0.27) - 0.06], [x + 0.38, alto(x + 0.38)]], 0.017, 0.067, 0.047);
-    pareja([[x, yMedia], [x + 0.12, yMedia + 0.14], [x + 0.26, yMedia + 0.20]], 0.010, 0.046);
+    const ascenso = [x + desvio, yMedia + 0.05];
+    const hombro = [x + 0.27, alto(x + 0.27) - 0.06];
+    pareja([base, [x - 0.36 * desvio, yMedia - 0.25], ascenso, hombro,
+      [x + 0.38, alto(x + 0.38)]], 0.017, 0.067, 0.047);
+    const nudo = ascenso.map((valor, i) => (valor + hombro[i]) / 2);
+    pareja([nudo, [nudo[0] + 0.08, nudo[1] + 0.065], [nudo[0] + 0.17, nudo[1] + 0.054]], 0.010, 0.067, 0.047);
     vasoCortado(ctx, x + 0.13, -0.17 + 0.08 * Math.cos(i * 3.2), rojo, 0.041);
     vasoCortado(ctx, x + 0.22, -0.23 + 0.08 * Math.cos(i * 3.2), azul, 0.036);
   }
 
   // Cada máximo del contorno real de la dermis recibe un asa capilar.
   const papilas = [];
-  let asaDelCuello;
   for (let x = min + 0.07; x < max - 0.06; x += 0.012) {
     const y = techo(x);
     if (y < techo(x - 0.012) || y <= techo(x + 0.012)) continue;
     papilas.push([x, y]);
     const punta = y - 0.024;
-    if (juntoAlCuello && x < ejeFoliculo(punta) + perfilFoliculo(punta).radio * 1.09) {
-      // El asa se inclina hacia la cresta y sigue el hombro exterior de la vaina.
-      // Se pinta después de limpiar la abertura para conservar las dos ramas.
-      asaDelCuello = [
-        [x + 0.60, alto(x + 0.60)], [x + 0.50, y - 0.25], [x + 0.35, y - 0.22],
-        [x + 0.25, y - 0.21], [x + 0.207, y - 0.215], [x + 0.154, y - 0.169],
-        [x + 0.125, y - 0.117], [x + 0.058, y - 0.035],
-        [x + 0.033, y - 0.016], [x + 0.009, y - 0.022],
-        [x + 0.022, y - 0.056], [x + 0.066, y - 0.103], [x + 0.112, y - 0.166],
-        [x + 0.155, y - 0.229], [x + 0.21, y - 0.26], [x + 0.28, y - 0.283],
-        [x + 0.48, y - 0.37], [x + 0.57, alto(x + 0.57) - 0.066],
-      ];
-      continue;
-    }
+    const fueraDelCanal = ([px, py]) => {
+      if (!ladoFoliculo) return [px, py];
+      const borde = ejeFoliculo(py) + ladoFoliculo * (perfilFoliculo(py).radio * 1.08 + 0.044);
+      return [ladoFoliculo > 0 ? Math.max(px, borde) : Math.min(px, borde), py];
+    };
+    const [xLibre] = fueraDelCanal([x, punta]);
+    // Cerca del cuello ambas ramas del asa se inclinan hacia el tejido de su lado.
+    const desvio = xLibre - x;
+    if (Math.abs(desvio) > 0.19) continue;
+    const c = x + desvio * 1.05;
+    const inclinacion = Math.abs(desvio) > 0.014 ? ladoFoliculo : 0;
+    const ida = c - 0.091 + inclinacion * 0.16;
+    const vuelta = c + 0.104 + inclinacion * 0.19;
     vaso(ctx, [
-      [x - 0.082, alto(x - 0.082)], [x - 0.056, y - 0.18], [x - 0.037, y - 0.057],
-      [x + 0.012, punta], [x + 0.054, y - 0.052], [x + 0.068, y - 0.16],
-      [x + 0.094, alto(x + 0.094) - 0.066],
-    ], rojo, 0.012);
+      [ida, alto(ida)], [ida, y - 0.18], [c - 0.037, y - 0.064],
+      [c + 0.012, punta], [c + 0.054, y - 0.054], [vuelta, y - 0.16],
+      [vuelta, alto(vuelta) - 0.066],
+    ].map(fueraDelCanal), rojo, 0.012);
   }
-  return { papilas, asaDelCuello };
+  return papilas;
 }
 
 function pintarNervios(ctx, min, max, papilas, tronco, invertir) {
@@ -179,14 +180,14 @@ export function texturaDermis(largo, cara, techo, fondo) {
   const zonas = cara === 0
     ? [[-limite, -0.31, arteriaIzquierda], [0.23, limite, entradaArteria]]
     : [[-limite, limite]];
-  let asaPendiente;
   for (const [i, [min, max, tronco]] of zonas.entries()) {
-    const { papilas, asaDelCuello } = pintarRedVascular(ctx, min, max, techo, fondo, tronco, cara === 0 && i === 1);
-    asaPendiente ??= asaDelCuello;
+    const papilas = pintarRedVascular(ctx, min, max, techo, fondo, tronco, cara === 0 ? (i === 0 ? -1 : 1) : 0);
     pintarNervios(ctx, min, max, papilas, cara === 0 ? troncosNervios[i].slice(2) : undefined, cara === 0 && i === 1);
   }
 
   if (cara === 0) {
+    vaso(ctx, vasosPequenos.map(([x, y]) => [x + 0.015, y - desnivelVena]), azul, 0.025);
+    vaso(ctx, vasosPequenos, rojo, 0.030);
     // Las redes del tejido se interrumpen al llegar a la pared abierta del folículo.
     for (let py = 0; py < alto; py++) {
       const y = yMinima + (1 - py / alto) * altoDermis;
@@ -202,7 +203,6 @@ export function texturaDermis(largo, cara, techo, fondo) {
       ctx.fillRect(centro - radio * 1.09, y - altoDermis / alto, radio * 2.18, altoDermis / alto);
     }
   }
-  if (asaPendiente) vaso(ctx, asaPendiente, rojo, 0.011);
   return mapaDe(ctx);
 }
 
@@ -253,5 +253,43 @@ export function texturaSuperficie(poroU, poroV, radioU, radioV) {
     }
   }
   ctx.putImageData(imagen, 0, 0);
+  return mapaDe(ctx);
+}
+
+export function texturaBrillo(poroU, poroV) {
+  const ancho = 128;
+  const alto = 64;
+  const ctx = lienzoDeTextura(ancho, alto);
+  const x = ancho * poroU;
+  const y = alto * (1 - poroV);
+  ctx.scale(1, 1.25);
+  const gradiente = ctx.createRadialGradient(x, y / 1.25, 0, x, y / 1.25, 15);
+  gradiente.addColorStop(0, '#ffffff');
+  gradiente.addColorStop(0.50, '#a3a3a3');
+  gradiente.addColorStop(1, '#000000');
+  ctx.fillStyle = gradiente;
+  ctx.fillRect(0, 0, ancho, alto);
+  return new CanvasTexture(ctx.canvas);
+}
+
+export function texturaTabique() {
+  const ctx = lienzoDeTextura(96, 192);
+  const fondo = ctx.createLinearGradient(0, 0, 96, 0);
+  fondo.addColorStop(0, '#e5b861');
+  fondo.addColorStop(0.25, '#f4dfb4');
+  fondo.addColorStop(0.74, '#f7e3b9');
+  fondo.addColorStop(1, '#e3bb69');
+  ctx.fillStyle = fondo;
+  ctx.fillRect(0, 0, 96, 192);
+  ctx.lineCap = 'round';
+  for (const [lado, colores] of [[-1, rojo], [1, azul]]) {
+    const x = 48 + lado * 13;
+    const y = lado * 8;
+    vaso(ctx, [[x - 2, 163], [x, 131], [x + 4, 100 + y], [x - 3, 67 + y], [x + 7, 16]], colores, 6);
+    vaso(ctx, [[x + 4, 100 + y], [x + lado * 6, 113 + y], [x + lado * 13, 118 + y],
+      [x + lado * 19, 108 + y]], colores, 3.1);
+    vaso(ctx, [[x - 3, 67 + y], [x + lado * 7, 56 + y], [x + lado * 19, 58 + y]], colores, 2.5);
+    vasoCortado(ctx, x + 7, 16, colores, 5.7);
+  }
   return mapaDe(ctx);
 }

@@ -1,4 +1,4 @@
-import { Box3, BufferGeometry, Matrix4, Mesh, Ray, Raycaster, Sphere, Vector3 } from 'three';
+import { Box3, BufferGeometry, Matrix4, Mesh, Ray, Raycaster, Sphere, StaticDrawUsage, Vector3 } from 'three';
 
 function prepararCaras(pieza) {
   const geometria = pieza.geometry;
@@ -82,7 +82,8 @@ export function comprobarVisibilidad(...grupos) {
         pieza.computeBoundingSphere();
         versiones.set(pieza, pieza.instanceMatrix.version);
       }
-      if (!pieza.isInstancedMesh && geometria.index?.count > 4000) {
+      // Las cajas precalculadas sirven para mallas estáticas o que solo usan morfos.
+      if (!pieza.isInstancedMesh && geometria.attributes.position.usage === StaticDrawUsage && geometria.index?.count > 4000) {
         if (!detectores.has(pieza)) detectores.set(pieza, prepararCaras(pieza));
         detectores.get(pieza)(rayo, impactos);
       } else {

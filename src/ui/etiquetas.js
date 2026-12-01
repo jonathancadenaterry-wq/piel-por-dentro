@@ -18,8 +18,8 @@ const partes = [
 const margen = 5;
 const separaciones = [8, 22, 36, 50, 64, 78, 92, 106, 120, 134, 148, 162];
 const muestrasPorPieza = {
-  pelo: 9, poro: 5, epidermis: 6, dermis: 8, foliculo: 7, vasos: 10,
-  musculo: 7, nervios: 6, glandula: 6, sudoripara: 8, hipodermis: 7, corpusculos: 5,
+  pelo: 9, poro: 5, epidermis: 10, dermis: 11, foliculo: 7, vasos: 10,
+  musculo: 7, nervios: 6, glandula: 6, sudoripara: 8, hipodermis: 11, corpusculos: 5,
 };
 const sentidos = [[true, false], [true, true], [false, false], [false, true]];
 const punto = new Vector3();
@@ -321,6 +321,7 @@ export function crearEtiquetas(lista, titulo, controles) {
   const rangoTitulo = document.createRange();
   const botones = controles.querySelectorAll('.opciones button, #selector');
   function mostrar(visible) {
+    for (const { elemento } of etiquetas) elemento.hidden = true;
     lista.hidden = !visible;
     medir = true;
   }

@@ -1,7 +1,7 @@
 import { Color, Group, MathUtils } from 'three';
 import { superficie, unionEpidermis } from './bloque.js';
 import { arcilla, curva, elipsoide, mallaParametrica, tubos } from './formas.js';
-import { ensancharFoliculo, fondoPiel } from './perfilFoliculo.js';
+import { desplazarFoliculo, ejeFoliculo, fondoPiel, perfilFoliculo } from './perfilFoliculo.js';
 import { amarilloNervios, troncosNervios } from './redesDermis.js';
 
 const frente = fondoPiel;
@@ -54,13 +54,13 @@ function crearSudoripara(grupo) {
 }
 
 function crearMusculo(grupo) {
-  const xInicio = 0.91;
-  const yInicio = 0.27;
+  const yInicio = 0.38;
+  const xInicio = ejeFoliculo(yInicio) + perfilFoliculo(yInicio).radio * 0.99;
   const xSuperior = 2.46;
   const ySuperior = unionEpidermis(xSuperior, frente) - 0.018;
   const trayecto = curva([
-    [xInicio, yInicio, frente + 0.026], [1.23, 0.36, frente + 0.068],
-    [1.68, 0.51, frente + 0.062], [2.14, 0.70, frente + 0.041], [xSuperior, ySuperior, frente + 0.014],
+    [xInicio, yInicio, frente + 0.026], [1.04, 0.41, frente + 0.068],
+    [1.60, 0.53, frente + 0.062], [2.14, 0.70, frente + 0.041], [xSuperior, ySuperior, frente + 0.014],
   ]);
   const colorBanda = new Color(0xc62927);
   const colorFibra = new Color(0xff9b80);
@@ -92,9 +92,9 @@ function crearMusculo(grupo) {
         musculo.geometry.attributes.position, Math.round(v * segmentos) * (lados + 1),
       )),
     })),
-    ajustar: ({ dilatacion }) => {
+    ajustar: (estado) => {
       // La inserción superior queda fija mientras la inferior acompaña al folículo.
-      musculo.scale.x = 1 - dilatacion * ensancharFoliculo(xInicio, yInicio) / (xSuperior - xInicio);
+      musculo.scale.x = (xSuperior - desplazarFoliculo(xInicio, yInicio, estado)) / (xSuperior - xInicio);
     },
   };
 }
@@ -131,11 +131,22 @@ function crearCorpusculo(grupo) {
 }
 
 function crearNervios(grupo) {
-  const tramos = troncosNervios.map((tronco) => ({
-    radio: 0.036,
-    trayecto: curva(tronco.slice(0, 4).map(([x, y], i) => [x, y, frente + (i < 2 ? 0.060 : -0.005)])),
-    segmentos: 20,
-  }));
+  const tramos = troncosNervios.flatMap((tronco, i) => {
+    const lado = i === 0 ? 1 : -1;
+    const principal = tronco.slice(0, 4).map(([x, y], j) =>
+      [x, y, frente + [0.008, 0.069, -0.005, -0.01][j]]);
+    const tallo = curva(principal);
+    const origen = tallo.getPoint(0.31).toArray();
+    const bifurcacion = [origen[0] + 0.22 * lado, -1.055, frente + 0.139];
+    const rama = curva([origen, bifurcacion, [origen[0] + 0.44 * lado, -1.29, frente - 0.014]]);
+    const raiz = curva([rama.getPoint(0.53).toArray(), [bifurcacion[0] + 0.12 * lado, -1.043, frente + 0.108],
+      [origen[0] + 0.56 * lado, -0.948, frente - 0.034]]);
+    return [
+      { radio: 0.038, trayecto: tallo, segmentos: 22 },
+      { radio: 0.027, trayecto: rama, segmentos: 12 },
+      { radio: 0.020, trayecto: raiz, segmentos: 10 },
+    ];
+  });
   const nervios = tubos(tramos, arcilla(amarilloNervios, { roughness: 0.64, sheen: 0.035 }), 7);
   grupo.add(nervios);
   return puntosEnTubos(nervios, tramos);

@@ -1,16 +1,16 @@
-import { Color, Group, InstancedMesh, Object3D, SphereGeometry, Vector3 } from 'three';
-import { anchoPiel } from './bloque.js';
-import { arcilla, azar, curva, tubos } from './formas.js';
+import { Color, Group, InstancedMesh, MathUtils, Mesh, Object3D, SphereGeometry, Vector3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { anchoPiel, basePiel } from './bloque.js';
+import { arcilla, azar, mallaParametrica } from './formas.js';
 import { fondoPiel } from './perfilFoliculo.js';
-import { azulVasos, rojoVasos } from './redesDermis.js';
+import { texturaTabique } from './texturasPiel.js';
 
 export function crearHipodermis() {
   const grupo = new Group();
   const aleatorio = azar(303);
   const lobulos = [];
   const tabiques = [];
-  const rojos = [];
-  const azules = [];
+  const tabiquesVasculares = [];
   const tonos = [0xf4b800, 0xfcca04, 0xf9bf05, 0xffd01c, 0xeeb300].map((color) => new Color(color));
   const frente = (x, z) => [x, z];
   const costado = (z, x) => [x, z];
@@ -36,28 +36,19 @@ export function crearHipodermis() {
       }
       if (i === centros.length - 1) continue;
       const limite = (centro + centros[i + 1]) / 2;
-      const trayecto = curva([
-        [limite - 0.07, -1.50, 0.02], [limite + 0.025, -1.32, 0.075],
-        [limite - 0.047, -1.13, 0.098], [limite + 0.05, -0.92, 0.082], [limite - 0.12, -0.75, 0.012],
-      ].map(([lateral, y, relieve]) => {
-        const [x, z] = cara(lateral, profundidad + Math.sign(profundidad) * relieve);
-        return [x, y, z];
-      }));
-      tabiques.push({ trayecto, radio: 0.027, segmentos: 14 });
-      if (i % 2 !== (enCorte ? 0 : 1)) continue;
-      for (const [red, lado] of [[rojos, -1], [azules, 1]]) {
-        for (const puntos of [
-          [[-0.02, -1.49], [0.02, -1.30], [-0.035, -1.13], [0.056, -0.94], [-0.08, -0.72]],
-          [[-0.035, -1.13], [0.15 * lado, -1.17], [0.29 * lado, -1.11]],
-        ]) {
-          const trayecto = curva(puntos.map(([lateral, y]) => {
-            const [x, z] = cara(limite + proporcion * (lateral + lado * 0.055),
-              profundidad + Math.sign(profundidad) * 0.076);
-            return [x, y + lado * 0.023, z];
-          }));
-          red.push({ trayecto, radio: red === rojos ? 0.030 : 0.028, segmentos: 12 });
-        }
-      }
+      const conVasos = i % 2 === (enCorte ? 0 : 1);
+      const material = conVasos ? tabiquesVasculares : tabiques;
+      const cinta = mallaParametrica(8, 20, (u, v) => {
+        const y = MathUtils.lerp(-1.489, -0.73, v);
+        const curvatura = 0.067 * Math.sin(v * Math.PI * 3.2 - 0.65);
+        const ancho = (conVasos ? 0.36 : 0.119) * (0.51 + 0.49 * Math.sin(v * Math.PI));
+        const estrecho = 1 - 0.021 * (1 - MathUtils.smoothstep(y, basePiel, basePiel + 0.15));
+        const borde = enCorte ? fondoPiel : anchoPiel;
+        const dorsal = Math.sign(profundidad) * (borde * estrecho + 0.004);
+        const [x, z] = cara((limite + proporcion * (curvatura + (u - 0.5) * ancho)) * estrecho, dorsal);
+        return { x, y, z };
+      }, undefined, enCorte ? profundidad < 0 : profundidad > 0);
+      material.push(cinta.geometry);
     }
   }
 
@@ -78,15 +69,16 @@ export function crearHipodermis() {
     grasa.setColorAt(i, color);
   });
   grasa.receiveShadow = true;
-  grupo.add(grasa, tubos(tabiques, arcilla(0xf6dea5), 6));
-  const vasos = [];
-  for (const [tramos, color] of [[rojos, rojoVasos], [azules, azulVasos]]) {
-    const pieza = tubos(tramos, arcilla(color, { sheen: 0.04 }), 7);
+  grupo.add(grasa);
+  // El dibujo vascular sigue el tabique entre los lóbulos y termina dentro del corte.
+  for (const [geometrias, material] of [
+    [tabiques, arcilla(0xf2d594, { roughness: 0.74, sheen: 0 })],
+    [tabiquesVasculares, arcilla(0xfaf3db, { map: texturaTabique(), roughness: 0.70, sheen: 0 })],
+  ]) {
+    const pieza = new Mesh(mergeGeometries(geometrias), material);
+    pieza.receiveShadow = true;
     grupo.add(pieza);
-    vasos.push(...[0.18, 0.91, 0.55].flatMap((t) => tramos.map(({ trayecto }) => ({
-      pieza,
-      punto: (destino) => pieza.localToWorld(trayecto.getPoint(t, destino)),
-    }))));
+    for (const geometria of geometrias) geometria.dispose();
   }
 
   const preferencia = new Vector3(-2.71, -1.40, fondoPiel + 0.05);
@@ -96,5 +88,5 @@ export function crearHipodermis() {
     pieza: grasa,
     punto: (destino) => grasa.localToWorld(destino.copy(punto)),
   }));
-  return { grupo, anclajes, vasos };
+  return { grupo, anclajes };
 }
