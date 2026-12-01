@@ -1,7 +1,7 @@
 import { Color, Group, MathUtils, Vector3 } from 'three';
 import { arcilla, mallaParametrica } from './formas.js';
 import { texturaCelulas } from './texturaCelulas.js';
-import { texturaDermis, texturaHipodermis, texturaSuperficie } from './texturasPiel.js';
+import { texturaDermis, texturaSuperficie } from './texturasPiel.js';
 import {
   alturaPiel, centroPoroZ, ejeFoliculo, ensancharFoliculo, fondoFoliculo, fondoPiel, perfilFoliculo, radioPoro,
 } from './perfilFoliculo.js';
@@ -41,9 +41,6 @@ export function superficie(x, z) {
 }
 
 export function unionEpidermis(x, z) {
-  // La papila junto al cuello deja espacio para el asa a un lado de la vaina.
-  x -= 0.14 * Math.exp(-(((x - 0.48) / 0.22) ** 4))
-    * MathUtils.smoothstep(z, 1.05, fondo);
   const fase = x * 12.4 + z * 8.4 + Math.sin(x * 4.1 + z) * 0.39;
   const crestas = 0.110 * Math.sin(fase) + 0.034 * Math.cos(fase * 2);
   const amplitud = 0.33 + 0.67 * MathUtils.smoothstep(Math.abs(x - ejeFoliculo(0.96)), 0.16, 0.65);
@@ -55,7 +52,7 @@ function unionGrasa(x, z) {
 }
 
 const capas = [
-  { nombre: 'hipodermis', anclaje: [-2.68, -1.04], color: 0xffffff, inferior: () => basePiel, superior: unionGrasa, filas: 9 },
+  { nombre: 'hipodermis', anclaje: [-2.68, -1.04], color: 0xd3a545, inferior: () => basePiel, superior: unionGrasa, filas: 9 },
   { nombre: 'dermis', anclaje: [-2.92, 0.27], color: 0xd8c1a7, interior: 0xac7460, inferior: unionGrasa, superior: unionEpidermis, filas: 48 },
   { nombre: 'epidermis', anclaje: [-2.70, 1.16], color: 0xc88a75, interior: 0x995561, inferior: unionEpidermis, superior: superficie, filas: 20 },
 ];
@@ -191,6 +188,7 @@ export function crearBloque() {
   const anclajes = {};
   const piezasDeformables = [];
   const bordeExterior = [];
+  const materialGrasa = arcilla(0xffffff, { vertexColors: true, roughness: 0.69, sheen: 0.04 });
   const materialEpidermis = arcilla(0xffffff, { vertexColors: true, map: texturaCelulas(), sheen: 0.10 });
   const caras = [
     (u) => [MathUtils.lerp(-ancho, ancho, u), fondo],
@@ -203,15 +201,13 @@ export function crearBloque() {
     const puntosCapa = anclajes[capa.nombre] = [];
     const colorCapa = new Color(capa.color);
     const colorInterior = new Color(capa.interior);
-    const muestrasDeCaras = [];
 
     for (const [cara, posicion] of caras.entries()) {
       const frente = cara === 0;
       const horizontal = cara % 2 === 0;
       const largo = 2 * (horizontal ? ancho : fondo);
       const alturaDe = (limite) => (lateral) => limite(...redondear(...posicion(lateral / largo + 0.5)));
-      const material = indice === 2 ? materialEpidermis : indice === 0
-        ? arcilla(0xffffff, { roughness: 0.69, sheen: 0.04, map: texturaHipodermis(largo, cara, basePiel) })
+      const material = indice === 0 ? materialGrasa : indice === 2 ? materialEpidermis
         : arcilla(0xffffff, {
           vertexColors: true, roughness: 0.72, sheen: 0,
           map: texturaDermis(largo, cara, alturaDe(unionEpidermis), alturaDe(unionGrasa)),
@@ -250,7 +246,7 @@ export function crearBloque() {
           }
         }
         const uTextura = frente ? (x + ancho) / (2 * ancho) : u;
-        const vTextura = indice === 2 ? 0.11 + v * 0.43 + v ** 3 * 0.42 : indice === 0 ? y - basePiel : (y + 0.84) / 2.02;
+        const vTextura = indice === 2 ? 0.11 + v * 0.43 + v ** 3 * 0.42 : (y + 0.84) / 2.02;
         const punto = {
           x: x * estrecho,
           y,
@@ -271,7 +267,7 @@ export function crearBloque() {
       if (frente) {
         puntosCapa.push(anclarVertice(pieza, ...capa.anclaje, fondo));
         if (indice === 1) {
-          puntosCapa.push(...[[-2.91, 0.57], [2.92, 0.42], [2.75, 0.69]]
+          puntosCapa.push(...[[-2.91, 0.57], [2.92, 0.42], [2.75, 0.69], [-1.92, 0.77], [1.62, -0.59]]
             .map(([x, y]) => anclarVertice(pieza, x, y, fondo)));
           anclajes.foliculo = [
             ...[[0.37, -0.50], [-0.19, -0.59], [0.60, -0.43], [-0.79, -0.47], [-1.18, -0.13], [0.56, -0.06]]
@@ -288,17 +284,12 @@ export function crearBloque() {
               anclarVertice(pieza, ejeFoliculo(y) + dx, y, fondo)));
         }
       }
-      if (indice === 1 && !horizontal) {
-        const x = cara === 1 ? ancho : -ancho;
-        puntosCapa.push(...[-0.62, 0.66].map((z) => anclarVertice(pieza, x, 0.24, z)));
-      }
-      // Las muestras preferidas de las caras visibles entran antes que la cuadrícula.
-      if (cara !== 2) muestrasDeCaras.push(...muestrasDeCapa(pieza, columnas, filas, capa.nombre, frente));
+      // La cara posterior queda fuera del recorrido de la cámara.
+      if (cara !== 2) puntosCapa.push(...muestrasDeCapa(pieza, columnas, filas, capa.nombre, frente));
       pieza.receiveShadow = true;
       pieza.castShadow = true;
       bloque.add(pieza);
     }
-    puntosCapa.push(...muestrasDeCaras);
   }
 
   let tapaSuperior;

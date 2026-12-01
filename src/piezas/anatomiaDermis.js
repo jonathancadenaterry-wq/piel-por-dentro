@@ -133,7 +133,7 @@ function crearCorpusculo(grupo) {
 function crearNervios(grupo) {
   const tramos = troncosNervios.map((tronco) => ({
     radio: 0.036,
-    trayecto: curva(tronco.slice(1, 4).map(([x, y]) => [x, y, frente - 0.008])),
+    trayecto: curva(tronco.slice(0, 4).map(([x, y], i) => [x, y, frente + (i < 2 ? 0.060 : -0.005)])),
     segmentos: 20,
   }));
   const nervios = tubos(tramos, arcilla(amarilloNervios, { roughness: 0.64, sheen: 0.035 }), 7);
