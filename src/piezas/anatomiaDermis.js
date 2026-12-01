@@ -86,12 +86,12 @@ function crearMusculo(grupo) {
   musculo.position.x = xSuperior;
   grupo.add(musculo);
   return {
-    anclajes: [0.99, 0.94, 0.86, 0.74, 0.64, 0.55, 0.40, 0.30, 0.22, 0.14].flatMap((v) => [3, 0].map((lado) => ({
+    anclajes: [0.86, 0.74, 0.96, 0.64, 0.55, 0.40, 0.30, 0.22, 0.14].map((v) => ({
       pieza: musculo,
       punto: (destino) => musculo.localToWorld(destino.fromBufferAttribute(
-        musculo.geometry.attributes.position, Math.round(v * segmentos) * (lados + 1) + lado,
+        musculo.geometry.attributes.position, Math.round(v * segmentos) * (lados + 1),
       )),
-    }))),
+    })),
     ajustar: ({ dilatacion }) => {
       // La inserción superior queda fija mientras la inferior acompaña al folículo.
       musculo.scale.x = 1 - dilatacion * ensancharFoliculo(xInicio, yInicio) / (xSuperior - xInicio);
