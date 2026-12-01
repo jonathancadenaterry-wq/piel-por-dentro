@@ -113,11 +113,16 @@ export function crearFoliculo() {
   const centroToque = new Vector3(ejeFoliculo(0.42), 0.42, 1.06);
   const zonaToque = elipsoide(interior, centroToque.toArray(), [0.96, 1.06, 0.41], new SphereGeometry(1, 12, 8));
 
+  // Las caras superiores y laterales de los lóbulos permiten señalar el borde visible de la glándula.
+  const muestrasLobulo = [[0, 0.98, 0.12], [0, 0.92, 0.33], [0.48, 0.81, 0.27], [0.82, 0.39, 0.36], [0, 0, 0]];
   const anclajes = {
     pelo: anclajesPelo,
-    glandula: [1, 0, 2, 3, 4, 5].map((i) => {
+    glandula: [1, 2, 0, 3, 4, 5].flatMap((i) => {
       const pieza = grupoGlandula.children[i];
-      return { pieza: grupoGlandula, punto: (destino) => pieza.getWorldPosition(destino) };
+      return muestrasLobulo.map(([x, y, z]) => ({
+        pieza: grupoGlandula,
+        punto: (destino) => pieza.localToWorld(destino.set(x, y, z)),
+      }));
     }),
   };
   return { grupo, actualizarGlandula, gota, materialSebo, trayectoSebo, zonaToque, anclajes };

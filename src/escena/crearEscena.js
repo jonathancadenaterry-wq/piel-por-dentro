@@ -82,7 +82,7 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
 
   const foliculo = crearFoliculo();
   const { gota, trayectoSebo, zonaToque } = foliculo;
-  const { bloque, actualizarBloque, anclajes: anclajesBloque, alturaMaxima } = crearBloque();
+  const { bloque, actualizarBloque, anclajes: anclajesBloque, aristas, alturaMaxima } = crearBloque();
   const { tejido, recorridoGlobulos, actualizarMusculo, anclajes: anclajesTejido } = crearTejido();
   const anclajes = {
     ...anclajesBloque, ...anclajesTejido, ...foliculo.anclajes,
@@ -91,11 +91,8 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
   const contenido = crearContenidoFoliculo(foliculo.materialSebo, recorridoGlobulos);
   zonaToque.updateMatrixWorld();
   escena.add(bloque, tejido, foliculo.grupo, contenido.grupo);
-  // El techo de la envolvente sigue el relieve solo en la zona del poro.
-  const silueta = new Box3().setFromObject(bloque);
+  // El contorno añade el relieve solo en la zona del poro.
   const techo = alturaPiel + 0.052;
-  silueta.max.y = techo;
-  const { aristas } = esquinasDe(silueta);
   const ejePoro = ejeFoliculo(alturaPiel);
   const relieve = esquinasDe(new Box3(
     new Vector3(ejePoro - 0.41, techo - 0.16, centroPoroZ - 0.25),

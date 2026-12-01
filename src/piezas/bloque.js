@@ -11,6 +11,7 @@ const ancho = anchoPiel;
 const fondo = fondoPiel;
 const redondeo = 0.23;
 export const basePiel = -1.53;
+const colorBaseGrasa = 0xa89580;
 
 function concentrar(muestra, minimo, maximo, centro, radio) {
   if (muestra < 0.34) return MathUtils.lerp(minimo, centro - radio, muestra / 0.34);
@@ -52,17 +53,17 @@ function unionGrasa(x, z) {
 }
 
 const capas = [
-  { nombre: 'hipodermis', anclaje: [-2.68, -1.04], color: 0xb58d60, inferior: () => basePiel, superior: unionGrasa, filas: 9 },
-  { nombre: 'dermis', anclaje: [-2.97, -0.61], color: 0xd39287, interior: 0x8b4452, inferior: unionGrasa, superior: unionEpidermis, filas: 48 },
-  { nombre: 'epidermis', anclaje: [-2.70, 1.16], color: 0xc88a75, interior: 0x995561, inferior: unionEpidermis, superior: superficie, filas: 20 },
+  { nombre: 'hipodermis', anclaje: [-2.68, -1.04], color: colorBaseGrasa, inferior: () => basePiel, superior: unionGrasa, filas: 9 },
+  { nombre: 'dermis', anclaje: [-2.97, -0.61], color: 0xc1b3bb, interior: 0x8b4452, inferior: unionGrasa, superior: unionEpidermis, filas: 48 },
+  { nombre: 'epidermis', anclaje: [-2.70, 1.16], color: 0xbf968b, interior: 0x995561, inferior: unionEpidermis, superior: superficie, filas: 20 },
 ];
 
 const deformaciones = ['dilatacion', 'cerrado', 'abierto', 'inflamacion', 'pus'];
 const deformacionesTapa = [...deformaciones, 'puntoBlanco'];
-const colorBasal = new Color(0xab6559);
-const colorIntermedio = new Color(0xd9a18a);
-const colorCorneo = new Color(0xecc2a4);
-const colorPapilas = new Color(0xe6aaa0);
+const colorBasal = new Color(0xa57973);
+const colorIntermedio = new Color(0xcea59a);
+const colorCorneo = new Color(0xe5cfc3);
+const colorPapilas = new Color(0xdabfc1);
 const colorPared = new Color(0xe9b595);
 const colorLabio = new Color(0xc68475);
 const colorPoro = new Color(0x8a4c4e);
@@ -184,6 +185,18 @@ export function crearBloque() {
     (u) => [MathUtils.lerp(ancho, -ancho, u), -fondo],
     (u) => [-ancho, MathUtils.lerp(-fondo, fondo, u)],
   ];
+  // El contorno usa los bordes redondeados del tejido para medir las líneas de los rótulos.
+  const aristas = caras.flatMap((cara) => {
+    const borde = [0, 0.02, 0.04, 0.08, 0.16, 0.33, 0.5, 0.67, 0.84, 0.92, 0.96, 0.98, 1];
+    const arriba = borde.map((u) => {
+      const [x, z] = redondear(...cara(u));
+      return new Vector3(x, superficie(x, z), z);
+    });
+    const abajo = arriba.map(({ x, z }) => new Vector3(x * 0.979, basePiel, z * 0.979));
+    return arriba.slice(1).flatMap((punto, i) => [
+      [arriba[i], punto], [abajo[i], abajo[i + 1]], [punto, abajo[i + 1]],
+    ]);
+  });
 
   for (const [indice, capa] of capas.entries()) {
     const puntosCapa = anclajes[capa.nombre] = [];
@@ -276,8 +289,8 @@ export function crearBloque() {
         vertexColors: true, roughness: 0.68, sheen: 0.12,
         map: texturaSuperficie((centroPoroX + ancho) / (2 * ancho), (centroPoroZ + fondo) / (2 * fondo), 0.08, 0.16),
       })
-      : arcilla(0xb58d60);
-    const colorTapa = new Color(0xd39a7c);
+      : arcilla(colorBaseGrasa);
+    const colorTapa = new Color(0xc5ada4);
     const crearTapa = (forma) => mallaParametrica(arriba ? 128 : 48, arriba ? 44 : 8, (u, v) => {
       const xPlano = arriba ? concentrar(u, -ancho, ancho, centroPoroX, 0.34) : MathUtils.lerp(-ancho, ancho, u);
       const zPlano = arriba ? concentrar(1 - v, -fondo, fondo, centroPoroZ, 0.29) : MathUtils.lerp(fondo, -fondo, v);
@@ -352,5 +365,5 @@ export function crearBloque() {
     alturaMaxima = Math.max(alturaMaxima, posiciones.getY(i) + relievePus.getY(i));
   }
 
-  return { bloque, actualizarBloque, anclajes, alturaMaxima };
+  return { bloque, actualizarBloque, anclajes, aristas, alturaMaxima };
 }

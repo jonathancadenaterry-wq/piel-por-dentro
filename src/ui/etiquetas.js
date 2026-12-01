@@ -2,11 +2,11 @@ import { Matrix4, Vector3 } from 'three';
 
 const partes = [
   ['poro', 'Poro'],
+  ['musculo', 'Músculo erector del pelo'],
+  ['glandula', 'Glándula sebácea'],
   ['pelo', 'Pelo'],
   ['hipodermis', 'Hipodermis (grasa)'],
   ['foliculo', 'Folículo'],
-  ['musculo', 'Músculo erector del pelo'],
-  ['glandula', 'Glándula sebácea'],
   ['dermis', 'Dermis'],
   ['epidermis', 'Epidermis'],
   ['sudoripara', 'Glándula sudorípara'],
@@ -17,17 +17,18 @@ const partes = [
 
 const margen = 5;
 const separaciones = [8, 22, 36, 50, 64, 78, 92, 106, 120, 134, 148, 162];
-const muestrasPorPieza = { foliculo: 4, vasos: 3, musculo: 3, nervios: 3 };
+const muestrasPorPieza = { foliculo: 4, vasos: 3, musculo: 6, glandula: 8, nervios: 3 };
+const entradasCortas = new Set(['glandula', 'musculo']);
 const ordenHorizontal = [
-  'poro', 'pelo', 'hipodermis', 'foliculo', 'glandula', 'sudoripara', 'musculo',
+  'poro', 'glandula', 'musculo', 'pelo', 'hipodermis', 'foliculo', 'sudoripara',
   'epidermis', 'dermis', 'nervios', 'corpusculos', 'vasos',
 ];
 const punto = new Vector3();
 const proyectado = new Vector3();
 
-function seCruzan(a, b) {
-  return a.x < b.x + b.ancho + margen && a.x + a.ancho + margen > b.x
-    && a.y < b.y + b.alto + margen && a.y + a.alto + margen > b.y;
+function seCruzan(a, b, espacio = margen) {
+  return a.x < b.x + b.ancho + espacio && a.x + a.ancho + espacio > b.x
+    && a.y < b.y + b.alto + espacio && a.y + a.alto + espacio > b.y;
 }
 
 function segmento(x, y, x2, y2) {
@@ -104,28 +105,55 @@ function longitudEnBloque(tramo, { filas, columnas }) {
 
 function colocar(etiqueta, limite, ocupados, conectores, silueta, interfaz) {
   const { id, x, y, ancho, alto } = etiqueta;
+  const acortarEntrada = entradasCortas.has(id);
   let mejor;
   let menorCosto = Infinity;
+
+  function considerarTramos(caja, tramos) {
+    const recorrido = tramos.reduce((largo, tramo) => largo + tramo.ancho + tramo.alto, 0);
+    const dentro = longitudEnBloque(tramos[0], silueta);
+    if (tramos[1] && longitudEnBloque(tramos[1], silueta) > 0.01) return;
+    let costo = recorrido + dentro * (acortarEntrada ? 14 : 5) + (tramos.length - 1) * 7;
+    if (!acortarEntrada) costo += Math.max(0, dentro - 75) ** 2 * 0.11;
+    if (id === 'hipodermis' && caja.y < y - alto) costo += 30;
+    // En vertical se reserva sitio para el rótulo de la glándula debajo del músculo.
+    if (id === 'musculo' && ancho <= 128 && tramos[0].ancho === 0 && caja.y < y) {
+      const fuera = tramos[0].alto - dentro;
+      costo += Math.max(0, 2 * alto - fuera) * 2;
+    }
+    if (costo >= menorCosto || tramos.some((tramo) => interfaz.some((zona) => seCruzan(tramo, zona)))) return;
+    if (tramos.some((tramo) => ocupados.some((otra) => seCruzan(tramo, otra, 1)))) {
+      if (acortarEntrada) return;
+      costo += 340;
+    }
+    for (const otro of conectores) {
+      if (!otro.tramos.some((tramo) => seCruzan(caja, tramo, 1))) continue;
+      if (otro.acortarEntrada) return;
+      costo += 340;
+    }
+    if (tramos.some((tramo) => conectores.some((otro) => otro.tramos.some((segundo) => seCruzan(tramo, segundo))))) costo += 56;
+    if (costo < menorCosto) {
+      menorCosto = costo;
+      mejor = { caja, tramos, costo, acortarEntrada };
+    }
+  }
 
   function considerar(cx, cy, vertical) {
     if (cx < limite.izquierda || cy < limite.arriba || cx + ancho > limite.derecha || cy + alto > limite.abajo) return;
     const caja = { x: cx, y: cy, ancho, alto };
     if (ocupados.some((otra) => seCruzan(caja, otra)) || pisaBloque(caja, silueta)) return;
-    const tramos = conector(x, y, caja, vertical);
-    const recorrido = tramos.reduce((largo, tramo) => largo + tramo.ancho + tramo.alto, 0);
-    const dentro = longitudEnBloque(tramos[0], silueta);
-    if (tramos[1] && longitudEnBloque(tramos[1], silueta) > 0.01) return;
-    let costo = recorrido + dentro * 5 + Math.max(0, dentro - 75) ** 2 * 0.11 + (tramos.length - 1) * 7;
-    if (id === 'hipodermis' && cy < y - alto) costo += 30;
-    if (id === 'musculo' && ancho <= 128) costo += 1.3 * (limite.derecha - cx - ancho);
-    if (costo >= menorCosto || tramos.some((tramo) => interfaz.some((zona) => seCruzan(tramo, zona)))) return;
-    if (tramos.some((tramo) => ocupados.some((otra) => seCruzan(tramo, otra)))) costo += 340;
-    if (conectores.some((otro) => otro.tramos.some((tramo) => seCruzan(caja, tramo)))) costo += 340;
-    if (tramos.some((tramo) => conectores.some((otro) => otro.tramos.some((segundo) => seCruzan(tramo, segundo))))) costo += 56;
-    if (costo < menorCosto) {
-      menorCosto = costo;
-      mejor = { caja, tramos, costo };
-    }
+    considerarTramos(caja, conector(x, y, caja, vertical));
+    if (!acortarEntrada || !vertical || (y >= cy && y <= cy + alto)) return;
+
+    // Si el rótulo no cabe en el margen, la línea puede girar junto al borde del bloque.
+    const fila = Math.round(y);
+    const izquierda = silueta.filas.minimo[fila];
+    const derecha = silueta.filas.maximo[fila];
+    const haciaDerecha = derecha - x < x - izquierda;
+    const codo = haciaDerecha ? cx + ancho - 1 : cx + 1;
+    if (haciaDerecha ? codo <= derecha : codo >= izquierda) return;
+    const yCaja = cy > y ? cy : cy + alto;
+    considerarTramos(caja, [segmento(x, y, codo, y), segmento(codo, y, codo, yCaja)]);
   }
 
   function buscar(vertical, positivo) {
@@ -264,7 +292,8 @@ export function crearEtiquetas(lista, titulo, controles) {
       let menorCosto = Infinity;
       for (const [preferencia, { x, y }] of etiqueta.anclajes.entries()) {
         const candidata = colocar({ ...etiqueta, x, y }, limite, ocupados, conectores, silueta, interfaz);
-        const costo = (candidata?.costo ?? Infinity) + preferencia * 22;
+        const costo = (candidata?.costo ?? Infinity)
+          + preferencia * (entradasCortas.has(etiqueta.id) ? 2 : 22);
         if (costo >= menorCosto) continue;
         posicion = candidata;
         menorCosto = costo;

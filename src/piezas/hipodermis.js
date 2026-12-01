@@ -8,7 +8,7 @@ export function crearHipodermis() {
   const aleatorio = azar(303);
   const lobulos = [];
   const tabiques = [];
-  const tonos = [0xc39d51, 0xdbba6e, 0xd4af63, 0xe0c17d, 0xcca65e].map((color) => new Color(color));
+  const tonos = [0xb3a48b, 0xcabb9c, 0xc2b295, 0xd0bea1, 0xbfac90].map((color) => new Color(color));
   const frente = (x, z) => [x, z];
   const costado = (z, x) => [x, z];
 
@@ -61,7 +61,7 @@ export function crearHipodermis() {
     grasa.setColorAt(i, color);
   });
   grasa.receiveShadow = true;
-  grupo.add(grasa, tubos(tabiques, arcilla(0xe8c7a2), 6));
+  grupo.add(grasa, tubos(tabiques, arcilla(0xe1cbb8), 6));
 
   const preferencia = new Vector3(-2.71, -1.40, fondoPiel + 0.05);
   const puntos = lobulos.map(({ x, y, z }) => new Vector3(x, y, z))
