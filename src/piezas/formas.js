@@ -2,6 +2,7 @@ import {
   BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Mesh,
   MeshPhysicalMaterial, SphereGeometry, TubeGeometry, Vector3,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function arcilla(color, detalles = {}) {
   return new MeshPhysicalMaterial({
@@ -16,6 +17,14 @@ export function curva(puntos) {
 
 export function tubo(trayecto, radio, material, segmentos = 28, lados = 8) {
   return new Mesh(new TubeGeometry(trayecto, segmentos, radio, lados), material);
+}
+
+export function tubos(tramos, material, lados = 8) {
+  const geometrias = tramos.map(({ trayecto, radio, segmentos = 22 }) =>
+    new TubeGeometry(trayecto, segmentos, radio, lados));
+  const malla = new Mesh(mergeGeometries(geometrias), material);
+  for (const geometria of geometrias) geometria.dispose();
+  return malla;
 }
 
 const esfera = new SphereGeometry(1, 22, 16);

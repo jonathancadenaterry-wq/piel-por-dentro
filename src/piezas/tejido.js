@@ -1,126 +1,89 @@
-import { Color, Group, InstancedMesh, Object3D, SphereGeometry, Vector3 } from 'three';
-import { arcilla, azar, curva, elipsoide, tubo } from './formas.js';
-import { superficie } from './bloque.js';
-import { ejeFoliculo } from './perfilFoliculo.js';
+import { Group, InstancedMesh, Object3D, SphereGeometry } from 'three';
+import { crearAnatomiaDermis } from './anatomiaDermis.js';
+import { arcilla, azar, curva, tubos } from './formas.js';
+import { crearHipodermis } from './hipodermis.js';
+import { fondoPiel } from './perfilFoliculo.js';
 
-const preferenciaGrasa = new Vector3(-2.8, -1.27, 1.13);
+const entradaArteria = [[0.95, -0.49], [1.17, -0.35], [1.61, -0.40], [2.12, -0.26], [2.89, -0.13]];
+
+const arterias = [
+  [0.062, [[-2.95, -0.54], [-2.67, -0.60], [-2.34, -0.53], [-1.91, -0.49], [-1.60, -0.23], [-1.42, 0.02]]],
+  [0.034, [[-1.91, -0.49], [-1.86, -0.18], [-1.94, 0.11], [-1.72, 0.47]]],
+  [0.027, [[-1.94, 0.11], [-1.79, 0.14], [-1.55, 0.31]]],
+  [0.068, entradaArteria],
+  [0.039, [[1.61, -0.40], [1.73, -0.14], [1.62, 0.12], [1.78, 0.31]]],
+  [0.032, [[2.12, -0.26], [2.31, 0.02], [2.32, 0.30], [2.48, 0.54]]],
+  [0.025, [[2.32, 0.30], [2.49, 0.38], [2.68, 0.43]]],
+  [0.042, [[0.49, -0.98, 0.12], [0.78, -0.90, 0.12], [1.02, -1.01, 0.13], [1.05, -1.40, 0.12]]],
+  [0.027, [[0.78, -0.90, 0.12], [1.12, -0.85, 0.14], [1.37, -0.97, 0.15]]],
+];
+
+const venas = [
+  [0.058, [[-2.91, -0.37], [-2.76, -0.17], [-2.69, 0.12], [-2.83, 0.30], [-2.88, 0.62]]],
+  [0.030, [[-2.69, 0.12], [-2.52, 0.23], [-2.47, 0.38]]],
+  [0.039, [[-1.49, -1.03, 0.14], [-1.14, -0.96, 0.14], [-1.20, -1.22, 0.15], [-1.07, -1.45, 0.11]]],
+  [0.029, [[-1.14, -0.96, 0.14], [-0.90, -0.88, 0.13], [-0.60, -0.97, 0.14]]],
+  [0.064, [[0.98, -0.58], [1.34, -0.53], [1.69, -0.60], [2.01, -0.53], [2.27, -0.40]]],
+  [0.034, [[1.34, -0.53], [1.41, -0.28], [1.31, -0.06], [1.49, 0.16]]],
+  [0.028, [[2.01, -0.53], [1.94, -0.75, 0.088], [1.85, -0.91, 0.14], [1.66, -1.01, 0.13]]],
+];
+
+function crearVasos(grupo, caminos, color) {
+  const tramos = caminos.map(([radio, puntos]) => ({
+    radio,
+    trayecto: curva(puntos.map(([x, y, z], i) =>
+      [x, y, fondoPiel + (z ?? (0.031 + Math.sin(i * 1.4) * 0.016))])),
+  }));
+  const vasos = tubos(tramos, arcilla(color, { roughness: 0.57 }));
+  grupo.add(vasos);
+  const anclar = (trayecto, t) => ({
+    pieza: vasos,
+    punto: (destino) => vasos.localToWorld(trayecto.getPoint(t, destino)),
+  });
+  return {
+    anclaje: (tramo, t) => anclar(tramos[tramo].trayecto, t),
+    anclajes: tramos.flatMap(({ trayecto }) => [0.55, 0.76, 0.32].map((t) => anclar(trayecto, t))),
+  };
+}
 
 export function crearTejido() {
   const tejido = new Group();
-  const aleatorio = azar(303);
-  const esfera = new SphereGeometry(1, 16, 12);
+  const hipodermis = crearHipodermis();
+  const anatomia = crearAnatomiaDermis();
+  tejido.add(hipodermis.grupo, anatomia.grupo);
+
+  const vasosRojos = crearVasos(tejido, arterias, 0xa94b50);
+  const vasosAzules = crearVasos(tejido, venas, 0x52788e);
+  const aleatorio = azar(402);
   const muestra = new Object3D();
-
-  // Los lóbulos se encajan en el tejido y continúan por los lados.
-  const lobulos = [];
-  for (let fila = 0; fila < 2; fila++) {
-    const y = -1.28 + fila * 0.38;
-    for (const z of [-1.13, 1.13]) {
-      const cantidad = fila ? 12 : 10;
-      for (let i = 0; i < cantidad; i++) {
-        const x = (i + 0.5) * 5.94 / cantidad - 2.97;
-        lobulos.push([x, y, z, fila ? 0.31 : 0.36, 0.23, 0.22]);
-      }
-    }
-    for (const x of [-3.12, 3.12]) {
-      for (let i = 0; i < 4; i++) {
-        lobulos.push([x, y, (i - 1.5) * 0.54, 0.19, 0.22, 0.33]);
-      }
-    }
-  }
-  const grasa = new InstancedMesh(esfera, arcilla(0xffffff), lobulos.length);
-  lobulos.forEach(([x, y, z, rx, ry, rz], i) => {
-    const debajoDelFoliculo = y > -1 && z > 0 && Math.abs(x - ejeFoliculo(-0.60)) < 0.36;
-    muestra.position.set(x, y + (aleatorio() - 0.5) * 0.12 - (debajoDelFoliculo ? 0.082 : 0), z);
-    muestra.rotation.set(0, (aleatorio() - 0.5) * 0.23, (aleatorio() - 0.5) * 0.65);
-    muestra.scale.set(rx * (0.84 + aleatorio() * 0.28), ry * (0.86 + aleatorio() * 0.34), rz);
-    muestra.updateMatrix();
-    grasa.setMatrixAt(i, muestra.matrix);
-    grasa.setColorAt(i, new Color().setHSL(0.096 + aleatorio() * 0.033, 0.83, 0.57 + aleatorio() * 0.12));
-  });
-  grasa.receiveShadow = true;
-  tejido.add(grasa);
-  const puntosGrasa = lobulos.map((_, i) => {
-    grasa.getMatrixAt(i, muestra.matrix);
-    return new Vector3().setFromMatrixPosition(muestra.matrix);
-  }).sort((a, b) => a.distanceToSquared(preferenciaGrasa) - b.distanceToSquared(preferenciaGrasa));
-
-  const arteria = arcilla(0xd25267, { roughness: 0.56 });
-  const vena = arcilla(0x5c86b5, { roughness: 0.56 });
-  const entradaArteria = [[0.95, -0.49], [1.17, -0.35], [1.61, -0.40], [2.15, -0.21], [2.89, -0.26]];
-  const vasos = [
-    { material: vena, puntos: [[-2.9, -0.43], [-2.48, -0.25], [-1.89, -0.39], [-1.63, -0.35], [-1.46, -0.48]], ramas: [
-      [[-2.48, -0.25], [-2.15, -0.07], [-2.08, 0.25], [-1.84, 0.39]],
-      [[-1.63, -0.35], [-1.53, -0.10], [-1.43, 0.13]],
-    ] },
-    { material: arteria, puntos: [[-2.94, -0.12], [-2.54, 0.08], [-2.02, 0.03], [-1.61, 0.15], [-1.38, 0.53]], ramas: [
-      [[-2.54, 0.08], [-2.46, 0.38], [-2.56, 0.65]],
-      [[-2.02, 0.03], [-1.89, -0.15], [-1.55, -0.20]],
-    ] },
-    { material: arteria, puntos: entradaArteria, ramas: [
-      [[1.61, -0.40], [1.87, -0.04], [1.74, 0.23], [1.84, 0.55]],
-      [[2.15, -0.21], [2.43, 0.06], [2.42, 0.34]],
-    ] },
-    { material: vena, puntos: [[0.96, -0.57], [1.27, -0.49], [1.93, -0.53], [2.52, -0.45], [2.93, -0.41]], ramas: [
-      [[1.27, -0.49], [1.42, -0.24], [1.30, -0.02], [1.44, 0.28]],
-      [[2.52, -0.45], [2.70, -0.21], [2.72, 0.11], [2.85, 0.24]],
-    ] },
-  ];
-
-  const redVascular = new Group();
-  tejido.add(redVascular);
-  const trayectosVasos = [];
-  function vaso(puntos, radio, material) {
-    const trayecto = curva(puntos.map(([x, y], i) => [x, y, 1.193 + Math.sin(i * 1.4) * 0.016]));
-    if (puntos === entradaArteria) trayectosVasos.unshift(trayecto);
-    else trayectosVasos.push(trayecto);
-    redVascular.add(tubo(trayecto, radio, material, 22, 8));
-    const extremo = trayecto.getPoint(1);
-    redVascular.add(elipsoide(material, extremo.toArray(), [radio, radio, radio], esfera));
-  }
-
-  for (const { material, puntos, ramas } of vasos) {
-    vaso(puntos, 0.072, material);
-    for (const rama of ramas) vaso(rama, 0.038, material);
-  }
-
-  const gotitas = new InstancedMesh(esfera, arcilla(0xf7c177), 23);
+  const gotitas = new InstancedMesh(new SphereGeometry(1, 10, 8), arcilla(0xe1b780), 13);
   for (let i = 0; i < gotitas.count; i++) {
-    const y = -0.12 + aleatorio() * 0.89;
-    const zona = i % 2 ? 1 : -1;
-    muestra.position.set(ejeFoliculo(y) + zona * (1.16 + aleatorio() * 1.30), y, 1.184);
-    const radio = 0.030 + aleatorio() * 0.042;
-    muestra.rotation.set(0, 0, aleatorio() * 1.8);
+    const y = -0.08 + aleatorio() * 0.87;
+    const lado = i % 2 ? 1 : -1;
+    const x = lado * (1.48 + aleatorio() * 1.35);
+    const radio = 0.025 + aleatorio() * 0.027;
+    muestra.position.set(x, y, fondoPiel - 0.005);
+    muestra.rotation.z = aleatorio() * 1.8;
     muestra.scale.set(radio, radio * 1.26, radio * 0.61);
     muestra.updateMatrix();
     gotitas.setMatrixAt(i, muestra.matrix);
   }
   tejido.add(gotitas);
 
-  const poros = new InstancedMesh(esfera, arcilla(0xdc947c, { roughness: 0.7 }), 116);
-  for (let i = 0; i < poros.count; i++) {
-    const x = (aleatorio() - 0.5) * 5.8;
-    const z = -1.03 + aleatorio() * 1.86;
-    const radio = 0.010 + aleatorio() * 0.017;
-    muestra.position.copy(new Vector3(x, superficie(x, z) - 0.002, z));
-    muestra.rotation.set(0, aleatorio() * Math.PI, 0);
-    muestra.scale.set(radio, 0.007, radio * 0.75);
-    muestra.updateMatrix();
-    poros.setMatrixAt(i, muestra.matrix);
-  }
-  tejido.add(poros);
-
   const recorridoGlobulos = curva(entradaArteria.map(([x, y], i) =>
     [x, y, 1.26 + Math.sin(i * 1.4) * 0.016]).reverse());
-  const anclajes = {
-    hipodermis: puntosGrasa.map((punto) => ({
-      pieza: grasa,
-      punto: (destino) => grasa.localToWorld(destino.copy(punto)),
-    })),
-    vasos: trayectosVasos.flatMap((trayecto) => [0.70, 0.45, 0.25].map((t) => ({
-      pieza: redVascular,
-      punto: (destino) => redVascular.localToWorld(trayecto.getPoint(t, destino)),
-    }))),
+  return {
+    tejido,
+    recorridoGlobulos,
+    actualizarMusculo: anatomia.actualizarMusculo,
+    anclajes: {
+      ...anatomia.anclajes,
+      hipodermis: hipodermis.anclajes,
+      // Se prioriza una rama periférica para dejar libre la zona del folículo.
+      vasos: [
+        vasosRojos.anclaje(7, 0.84), vasosRojos.anclaje(3, 0.94), vasosAzules.anclaje(0, 0.81),
+        ...vasosAzules.anclajes, ...vasosRojos.anclajes,
+      ],
+    },
   };
-  return { tejido, recorridoGlobulos, anclajes };
 }

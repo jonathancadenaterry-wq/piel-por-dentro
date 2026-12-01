@@ -20,10 +20,10 @@ function pelo(trayecto, radio, material, segmentos) {
 export function crearFoliculo() {
   const grupo = new Group();
   const peloOscuro = arcilla(0x432a28, { roughness: 0.56, sheen: 0.18 });
-  const raizClara = arcilla(0xffd1aa);
-  const glandula = arcilla(0xffc486);
-  const conducto = arcilla(0xed9c6e);
-  const interior = arcilla(0xa54d62);
+  const raizClara = arcilla(0xe9c2a3);
+  const glandula = arcilla(0xe5ad80);
+  const conducto = arcilla(0xcc8c64);
+  const interior = arcilla(0x9a6053);
 
   const puntosPelo = [-0.52, -0.29, 0.09, 0.46, 0.76, 1.04]
     .map((y) => [ejeFoliculo(y), y, 0.83]);
@@ -115,7 +115,7 @@ export function crearFoliculo() {
 
   const anclajes = {
     pelo: anclajesPelo,
-    glandula: [2, 3, 1, 4, 0, 5].map((i) => {
+    glandula: [1, 0, 2, 3, 4, 5].map((i) => {
       const pieza = grupoGlandula.children[i];
       return { pieza: grupoGlandula, punto: (destino) => pieza.getWorldPosition(destino) };
     }),

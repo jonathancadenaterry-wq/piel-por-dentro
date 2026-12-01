@@ -44,7 +44,7 @@ body {
   pointer-events: none;
 }
 
-.etiqueta-texto, .etiqueta-indicador {
+.etiqueta-texto, .etiqueta-punto, .etiqueta-linea {
   position: absolute;
   top: 0;
   left: 0;
@@ -62,6 +62,15 @@ body {
   white-space: nowrap;
 }
 
+@media (orientation: portrait) and (max-width: 480px) {
+  .etiqueta-musculo {
+    max-width: 128px;
+    padding-inline: 5px;
+    text-align: center;
+    white-space: normal;
+  }
+}
+
 @media (max-width: 360px) {
   .etiqueta-texto {
     padding: 3px 6px;
@@ -76,32 +85,18 @@ body {
   }
 }
 
-.etiqueta-indicador {
-  color: #285d7b;
-  transform-origin: 0 0;
-}
-
-.etiqueta-indicador::before, .etiqueta-indicador::after {
-  content: '';
-  position: absolute;
-  background: currentColor;
-}
-
-.etiqueta-indicador::before {
+.etiqueta-punto {
+  z-index: 1;
   top: -3px;
   left: -3px;
   width: 6px;
   height: 6px;
   border: 1px solid #fff;
   border-radius: 50%;
+  background: #285d7b;
 }
 
-.etiqueta-indicador::after {
-  top: -0.5px;
-  left: 2px;
-  width: var(--longitud);
-  height: 1px;
-}
+.etiqueta-linea { background: #285d7b; }
 
 #nombre {
   position: absolute;

@@ -1,11 +1,13 @@
 import { Color, Group, MathUtils, Vector3 } from 'three';
 import { arcilla, mallaParametrica } from './formas.js';
 import { texturaCelulas } from './texturaCelulas.js';
+import { texturaDermis, texturaSuperficie } from './texturasPiel.js';
 import {
   alturaPiel, centroPoroZ, ejeFoliculo, ensancharFoliculo, fondoPiel, perfilFoliculo, radioPoro,
 } from './perfilFoliculo.js';
 
-const ancho = 3.18;
+export const anchoPiel = 3.18;
+const ancho = anchoPiel;
 const fondo = fondoPiel;
 const redondeo = 0.23;
 export const basePiel = -1.53;
@@ -38,8 +40,11 @@ export function superficie(x, z) {
     - 0.078 * borde;
 }
 
-function unionEpidermis(x, z) {
-  return 0.93 + 0.058 * Math.sin(x * 5.6 + z * 2.5) + 0.022 * Math.cos(x * 10 - z * 4);
+export function unionEpidermis(x, z) {
+  const fase = x * 12.4 + z * 8.4 + Math.sin(x * 4.1 + z) * 0.39;
+  const crestas = 0.110 * Math.sin(fase) + 0.034 * Math.cos(fase * 2);
+  const amplitud = 0.33 + 0.67 * MathUtils.smoothstep(Math.abs(x - ejeFoliculo(0.96)), 0.16, 0.65);
+  return 0.96 + amplitud * crestas + 0.022 * Math.sin(x * 3.3 - z * 4.3);
 }
 
 function unionGrasa(x, z) {
@@ -47,18 +52,22 @@ function unionGrasa(x, z) {
 }
 
 const capas = [
-  { nombre: 'hipodermis', anclaje: [-2.68, -1.04], color: 0xe6a146, interior: 0xe6a146, inferior: () => basePiel, superior: unionGrasa, filas: 9 },
-  { nombre: 'dermis', anclaje: [-2.77, 0.53], color: 0xefaaaf, interior: 0x9d4860, inferior: unionGrasa, superior: unionEpidermis, filas: 52 },
-  { nombre: 'epidermis', anclaje: [-2.12, 1.15], color: 0xf8af91, interior: 0xaa5165, inferior: unionEpidermis, superior: superficie, filas: 16 },
+  { nombre: 'hipodermis', anclaje: [-2.68, -1.04], color: 0xb58d60, inferior: () => basePiel, superior: unionGrasa, filas: 9 },
+  { nombre: 'dermis', anclaje: [-2.97, -0.61], color: 0xd39287, interior: 0x8b4452, inferior: unionGrasa, superior: unionEpidermis, filas: 48 },
+  { nombre: 'epidermis', anclaje: [-2.70, 1.16], color: 0xc88a75, interior: 0x995561, inferior: unionEpidermis, superior: superficie, filas: 20 },
 ];
 
 const deformaciones = ['dilatacion', 'cerrado', 'abierto', 'inflamacion', 'pus'];
 const deformacionesTapa = [...deformaciones, 'puntoBlanco'];
-const colorPared = new Color(0xffcfae);
-const colorLabio = new Color(0xe6a69b);
-const colorPoro = new Color(0x9c5062);
-const colorInflamado = new Color(0xde566e);
-const colorComedon = new Color(0xffebcb);
+const colorBasal = new Color(0xab6559);
+const colorIntermedio = new Color(0xd9a18a);
+const colorCorneo = new Color(0xecc2a4);
+const colorPapilas = new Color(0xe6aaa0);
+const colorPared = new Color(0xe9b595);
+const colorLabio = new Color(0xc68475);
+const colorPoro = new Color(0x8a4c4e);
+const colorInflamado = new Color(0xc44450);
+const colorComedon = new Color(0xffe6c7);
 const colorPuntoBlanco = new Color(0xfffcf5);
 const colorPus = new Color(0xfff3d4);
 
@@ -164,7 +173,11 @@ export function crearBloque() {
   const bloque = new Group();
   const anclajes = {};
   const piezasDeformables = [];
-  const mapa = texturaCelulas();
+  const materialesCorte = [
+    {},
+    { map: texturaDermis(), sheen: 0.10 },
+    { map: texturaCelulas(), sheen: 0.10 },
+  ];
   const caras = [
     (u) => [MathUtils.lerp(-ancho, ancho, u), fondo],
     (u) => [ancho, MathUtils.lerp(fondo, -fondo, u)],
@@ -174,8 +187,7 @@ export function crearBloque() {
 
   for (const [indice, capa] of capas.entries()) {
     const puntosCapa = anclajes[capa.nombre] = [];
-    const epidermis = indice === 2 ? { map: mapa, bumpMap: mapa, bumpScale: 0.018 } : {};
-    const material = arcilla(0xffffff, { vertexColors: true, ...epidermis });
+    const material = arcilla(0xffffff, { vertexColors: true, ...materialesCorte[indice] });
     const colorCapa = new Color(capa.color);
     const colorInterior = new Color(capa.interior);
 
@@ -183,13 +195,20 @@ export function crearBloque() {
       const frente = cara === 0;
       const horizontal = cara % 2 === 0;
       const columnas = frente ? 152 : 64;
-      const filas = frente ? capa.filas : 10;
+      const filas = frente ? capa.filas : indice === 2 ? 20 : 10;
       const crearCara = (forma) => mallaParametrica(columnas, filas, (u, v) => {
         const yGuia = MathUtils.lerp(capa.inferior(0, fondo), capa.superior(0, fondo), v);
         const [x, z] = redondear(...(frente ? [columnaFrontal(u, yGuia), fondo] : posicion(u)));
         const y = MathUtils.lerp(capa.inferior(x, z), capa.superior(x, z), v);
         const estrecho = 1 - 0.021 * (1 - MathUtils.smoothstep(y, basePiel, basePiel + 0.15));
         const color = colorCapa.clone();
+        if (indice === 2) {
+          color.copy(colorBasal)
+            .lerp(colorCapa, MathUtils.smoothstep(v, 0.09, 0.25))
+            .lerp(colorIntermedio, MathUtils.smoothstep(v, 0.44, 0.63))
+            .lerp(colorCorneo, MathUtils.smoothstep(v, 0.75, 0.88));
+        }
+        if (indice === 1) color.lerp(colorPapilas, MathUtils.smoothstep(v, 0.69, 1) * 0.6);
         let relieve = 0;
         if (frente && indice !== 0) {
           const { radio, profundidad } = perfilFoliculo(y);
@@ -201,18 +220,21 @@ export function crearBloque() {
             // El labio redondeado rodea la cavidad sin desprenderse del tejido.
             const hueco = 1 - MathUtils.smoothstep(lateral, 0.13, 0.85);
             const presencia = MathUtils.smoothstep(profundidad, 0, 0.30);
-            relieve = 0.14 * labio * presencia - profundidad * hueco;
+            const unionInferior = indice === 1 ? MathUtils.smoothstep(v, 0, 0.10) : 1;
+            relieve = (0.14 * labio * presencia - profundidad * hueco) * unionInferior;
             color.lerp(colorLabio, pared * presencia)
               .lerp(colorPared, labio * presencia)
               .lerp(colorInterior, interior * presencia);
           }
         }
+        const uTextura = frente ? (x + ancho) / (2 * ancho) : u;
+        const vTextura = indice === 2 ? 0.11 + v * 0.43 + v ** 3 * 0.42 : (y + 0.84) / 2.02;
         const punto = {
           x: x * estrecho,
           y,
           z: z * estrecho + relieve,
           color,
-          textura: [frente ? (x + ancho) / (2 * ancho) : u * (horizontal ? 1 : 0.38), y * 0.84],
+          textura: [indice === 2 && !horizontal ? u * 0.38 : uTextura, vTextura],
         };
         return forma ? deformar(punto, forma, frente) : punto;
       }, material);
@@ -224,8 +246,9 @@ export function crearBloque() {
       if (frente) {
         puntosCapa.push(anclarVertice(pieza, ...capa.anclaje, fondo));
         if (indice === 1) {
+          puntosCapa.push(anclarVertice(pieza, -2.98, 0.59, fondo));
           anclajes.foliculo = [
-            ...[[-0.88, -0.32], [-0.98, -0.10], [0.45, -0.32], [0.56, -0.06]]
+            ...[[0.37, -0.50], [-0.19, -0.59], [0.60, -0.43], [-0.79, -0.47], [-1.18, -0.13], [0.56, -0.06]]
               .map(([x, y]) => anclarVertice(pieza, x, y, fondo)),
             ...muestrasDelFoliculo(pieza, columnas, filas),
           ];
@@ -247,10 +270,15 @@ export function crearBloque() {
 
   let tapaSuperior;
   for (const arriba of [true, false]) {
-    const material = arcilla(arriba ? 0xffffff : 0xe6a146, { vertexColors: arriba });
-    const colorTapa = new Color(0xf7ab91);
-    const crearTapa = (forma) => mallaParametrica(152, 54, (u, v) => {
-      const centroPoroX = ejeFoliculo(alturaPiel);
+    const centroPoroX = ejeFoliculo(alturaPiel);
+    const material = arriba
+      ? arcilla(0xffffff, {
+        vertexColors: true, roughness: 0.68, sheen: 0.12,
+        map: texturaSuperficie((centroPoroX + ancho) / (2 * ancho), (centroPoroZ + fondo) / (2 * fondo), 0.08, 0.16),
+      })
+      : arcilla(0xb58d60);
+    const colorTapa = new Color(0xd39a7c);
+    const crearTapa = (forma) => mallaParametrica(arriba ? 128 : 48, arriba ? 44 : 8, (u, v) => {
       const xPlano = arriba ? concentrar(u, -ancho, ancho, centroPoroX, 0.34) : MathUtils.lerp(-ancho, ancho, u);
       const zPlano = arriba ? concentrar(1 - v, -fondo, fondo, centroPoroZ, 0.29) : MathUtils.lerp(fondo, -fondo, v);
       const [x, z] = redondear(xPlano, zPlano);
@@ -268,6 +296,7 @@ export function crearBloque() {
         y: arriba ? superficie(x, z) - 0.145 * embudo : basePiel,
         z: arriba ? z : z * 0.979,
         color: arriba ? colorTapa.clone().lerp(colorPoro, Math.max(bordePoro, embudo ** 0.65 * 0.98)) : undefined,
+        textura: [(x + ancho) / (2 * ancho), (z + fondo) / (2 * fondo)],
       };
       if (arriba && bulto) {
         if (conPus) deformar(punto, 'inflamacion', false, true);
