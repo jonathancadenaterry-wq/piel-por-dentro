@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, Box3, CanvasTexture, DirectionalLight, HemisphereLight, MathUtils, Mesh,
+  ACESFilmicToneMapping, CanvasTexture, DirectionalLight, HemisphereLight, MathUtils, Mesh,
   PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Raycaster, Scene,
   MeshBasicMaterial, Spherical, TOUCH, Vector2, Vector3, WebGLRenderer,
 } from 'three';
@@ -8,7 +8,6 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { basePiel, crearBloque } from '../piezas/bloque.js';
 import { crearContenidoFoliculo } from '../piezas/contenidoFoliculo.js';
 import { crearFoliculo } from '../piezas/foliculo.js';
-import { alturaPiel, centroPoroZ, ejeFoliculo, fondoPiel } from '../piezas/perfilFoliculo.js';
 import { crearTejido } from '../piezas/tejido.js';
 import { animarPasos } from '../pasos/animarPasos.js';
 import { comprobarVisibilidad } from './visibilidad.js';
@@ -30,23 +29,6 @@ function crearSombraDeContacto() {
   sombra.rotation.x = -Math.PI / 2;
   sombra.position.set(0.33, basePiel - 0.075, -0.18);
   return sombra;
-}
-
-function esquinasDe(caja) {
-  const esquinas = [];
-  const aristas = [];
-  for (const x of [caja.min.x, caja.max.x]) {
-    for (const y of [caja.min.y, caja.max.y]) {
-      for (const z of [caja.min.z, caja.max.z]) esquinas.push(new Vector3(x, y, z));
-    }
-  }
-  // Cada arista conecta dos esquinas que solo difieren en un eje.
-  for (const [i, origen] of esquinas.entries()) {
-    for (const eje of [1, 2, 4]) {
-      if ((i & eje) === 0) aristas.push([origen, esquinas[i | eje]]);
-    }
-  }
-  return { esquinas, aristas };
 }
 
 export function crearEscena(lienzo, actualizarEtiquetas) {
@@ -82,7 +64,7 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
 
   const foliculo = crearFoliculo();
   const { gota, trayectoSebo, zonaToque } = foliculo;
-  const { bloque, actualizarBloque, anclajes: anclajesBloque, alturaMaxima } = crearBloque();
+  const { bloque, actualizarBloque, anclajes: anclajesBloque, contornos } = crearBloque();
   const { tejido, recorridoGlobulos, actualizarMusculo, anclajes: anclajesTejido } = crearTejido();
   const anclajes = {
     ...anclajesBloque, ...anclajesTejido, ...foliculo.anclajes,
@@ -91,17 +73,6 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
   const contenido = crearContenidoFoliculo(foliculo.materialSebo, recorridoGlobulos);
   zonaToque.updateMatrixWorld();
   escena.add(bloque, tejido, foliculo.grupo, contenido.grupo);
-  // El techo de la envolvente sigue el relieve solo en la zona del poro.
-  const silueta = new Box3().setFromObject(bloque);
-  const techo = alturaPiel + 0.052;
-  silueta.max.y = techo;
-  const { aristas } = esquinasDe(silueta);
-  const ejePoro = ejeFoliculo(alturaPiel);
-  const relieve = esquinasDe(new Box3(
-    new Vector3(ejePoro - 0.41, techo - 0.16, centroPoroZ - 0.25),
-    new Vector3(ejePoro + 0.41, alturaMaxima, Math.min(fondoPiel, centroPoroZ + 0.25)),
-  ));
-  const siluetaConRelieve = [...aristas, ...relieve.aristas];
   const esVisible = comprobarVisibilidad(bloque, tejido, foliculo.grupo, contenido.grupo);
   const animacion = animarPasos();
   const { estado } = animacion;
@@ -139,8 +110,6 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
     contenido.actualizarContenido(estado);
     foliculo.actualizarGlandula(estado);
     actualizarMusculo(estado);
-    const pesoRelieve = Math.max(estado.pus, 0.79 * estado.puntoBlanco, 0.32 * estado.cerrado);
-    for (const i of [2, 3, 6, 7]) relieve.esquinas[i].y = MathUtils.lerp(techo, alturaMaxima, pesoRelieve);
   }
 
   function dibujar(ahora) {
@@ -175,8 +144,7 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
 
     if (enTransicion || inicioGota !== undefined || estado.bacterias > 0.001) pedirCuadro();
     render.render(escena, camara);
-    actualizarEtiquetas(camara, anclajes, esVisible, cambiaGeometria,
-      estado.cerrado > 0.01 ? siluetaConRelieve : aristas);
+    actualizarEtiquetas(camara, anclajes, esVisible, cambiaGeometria, () => contornos(estado));
   }
 
   function cambiarPaso(indice) {
