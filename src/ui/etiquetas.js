@@ -39,8 +39,7 @@ const nombresEscalon = new Set(capasDelEscalon.map(([id]) => id));
 const ordenCapas = ['epidermis', 'dermis', 'hipodermis'];
 const margen = 4;
 const separacionPuntos = 12.05;
-// El contorno se mide en filas y columnas de un píxel.
-const toleranciaBorde = 1.5;
+const salidaAlternativa = 24;
 const huecos = Array.from({ length: 27 }, (_, i) => 8 * (i + 1));
 const separaciones = [8, 22, 36, 50, 64, 78, 92, 106, 120, 134, 148, 162];
 const muestrasPorPieza = {
@@ -102,23 +101,21 @@ function envolvente(puntos) {
   return [...mitad(ordenados), ...mitad(ordenados.reverse())];
 }
 
-function proyectarPuntos(puntos, camara, ancho, alto) {
-  return puntos.map((punto) => {
-    proyectado.copy(punto).project(camara);
-    return { x: (proyectado.x + 1) * ancho / 2, y: (1 - proyectado.y) * alto / 2 };
-  });
-}
-
-function añadirBorde({ filas, columnas }, borde) {
-  for (const [i, a] of borde.entries()) {
-    const b = borde[(i + 1) % borde.length];
-    insertarBorde(filas, a.y, b.y, a.x, b.x);
-    insertarBorde(columnas, a.x, b.x, a.y, b.y);
+function proyectarSilueta(grupos, camara, ancho, alto) {
+  const filas = contorno(alto);
+  const columnas = contorno(ancho);
+  for (const grupo of grupos) {
+    const borde = envolvente(grupo.map((punto) => {
+      proyectado.copy(punto).project(camara);
+      return { x: (proyectado.x + 1) * ancho / 2, y: (1 - proyectado.y) * alto / 2 };
+    }));
+    for (const [i, a] of borde.entries()) {
+      const b = borde[(i + 1) % borde.length];
+      insertarBorde(filas, a.y, b.y, a.x, b.x);
+      insertarBorde(columnas, a.x, b.x, a.y, b.y);
+    }
   }
-}
-
-function siluetaVacia(ancho, alto) {
-  return { filas: contorno(alto), columnas: contorno(ancho) };
+  return { filas, columnas };
 }
 
 function pisaBloque(caja, { filas }) {
@@ -139,31 +136,31 @@ function longitudEnBloque(tramo, { filas, columnas }) {
   return Math.max(0, Math.min(inicio + largo, maximo[i]) - Math.max(inicio, minimo[i]));
 }
 
-function salidasDe(x, y, tejido, silueta, limite) {
+function salidasDe(x, y, silueta, limite, tolerancia) {
   const salidas = sentidos.flatMap(([vertical, positivo]) => {
-    const { minimo, maximo } = vertical ? tejido.columnas : tejido.filas;
+    const { minimo, maximo } = vertical ? silueta.columnas : silueta.filas;
     const normal = vertical ? y : x;
     const lateral = vertical ? x : y;
     const i = Math.round(lateral);
     const dentro = normal >= minimo[i] && normal <= maximo[i];
     const distancia = dentro ? (positivo ? maximo[i] - normal : normal - minimo[i]) : 0;
     const signo = positivo ? 1 : -1;
-    const limites = vertical ? silueta.columnas : silueta.filas;
-    const borde = (positivo ? Math.max(normal, limites.maximo[i]) : Math.min(normal, limites.minimo[i])) + signo * 0.65;
+    const borde = normal + signo * (distancia + 0.65);
     const extremo = vertical ? (positivo ? limite.abajo : limite.arriba)
       : (positivo ? limite.derecha : limite.izquierda);
     // Con un giro o un zoom fuerte, el borde más próximo puede quedar fuera del espacio visible.
     return (extremo - borde) * signo > 0 ? [{ vertical, signo, distancia, normal, lateral, borde }] : [];
   });
   const minima = Math.min(...salidas.map(({ distancia }) => distancia));
-  return salidas.filter(({ distancia }) => distancia <= minima + toleranciaBorde);
+  return salidas.filter(({ distancia }) => distancia <= minima + tolerancia);
 }
 
-function buscarPosiciones(etiqueta, ancla, preferencia, limite, tejido, silueta, abertura, interfaz,
-  opciones, cajas, { fija, reticula }) {
+function buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertura, interfaz,
+  opciones, cajas, { fija, reticula, tolerancia = 1.5 }) {
   const { id, ancho, alto } = etiqueta;
   const { x, y } = ancla;
-  const salidas = salidasDe(x, y, tejido, silueta, limite);
+  const extra = nombresEscalon.has(id) ? 18 : id === 'musculo' && tolerancia > salidaAlternativa ? 22 : 0;
+  const salidas = salidasDe(x, y, silueta, limite, tolerancia + extra);
   const visitadas = new Set();
   const excluirAbertura = nombresFijos.has(id) && (id === 'glandula' || !nombresEnfoque.has(id));
 
@@ -210,7 +207,7 @@ function buscarPosiciones(etiqueta, ancla, preferencia, limite, tejido, silueta,
           : [Math.round(cx / 17), Math.round(cy / 15), vertical, Math.round(lateral / 13)].join(',');
         if (costo >= (opciones.get(zona)?.costo ?? Infinity)) continue;
         const primero = segmento(x, y, ...punto(codo, lateral));
-        if (longitudEnBloque(primero, tejido) > distancia + toleranciaBorde
+        if (longitudEnBloque(primero, silueta) > distancia + 1.5
           || (excluirAbertura && longitudEnBloque(primero, abertura) > 1.5)) continue;
         const tramos = [primero];
         if (!recto) {
@@ -301,8 +298,8 @@ function relacion(a, b) {
       }
       const [h, v] = tramo.ancho ? [tramo, otro] : [otro, tramo];
       if (v.x < h.x - 0.8 || v.x > h.x + h.ancho + 0.8 || h.y < v.y - 0.8 || h.y > v.y + v.alto + 0.8) continue;
-      const { centroX, izquierda, derecha, desdeY, hastaY, despejarIzquierda } = a.abertura;
-      const cerca = v.x >= izquierda && v.x <= derecha && h.y >= desdeY && h.y <= hastaY;
+      const { centroX, desdeY, hastaY, despejarIzquierda } = a.abertura;
+      const cerca = Math.abs(v.x - centroX) < 50 && h.y >= desdeY - 38 && h.y <= hastaY + 20;
       if (separadas || cerca || (despejarIzquierda && v.x < centroX + 12)) return -1;
       cruces++;
     }
@@ -711,32 +708,16 @@ export function crearEtiquetas(lista, titulo, controles) {
       medir = false;
     }
 
-    function prepararRutas({ piel, base, abertura: puntosAbertura, relieve }, proceso, modelo, fijas) {
-      const tejido = siluetaVacia(ancho, alto);
-      for (const borde of piel) añadirBorde(tejido, proyectarPuntos(borde, camara, ancho, alto));
-      const domo = proyectarPuntos(relieve, camara, ancho, alto);
-      añadirBorde(tejido, envolvente(domo));
-      const silueta = {
-        filas: { minimo: tejido.filas.minimo.slice(), maximo: tejido.filas.maximo.slice() },
-        columnas: { minimo: tejido.columnas.minimo.slice(), maximo: tejido.columnas.maximo.slice() },
-      };
-      añadirBorde(silueta, envolvente(proyectarPuntos(base, camara, ancho, alto)));
-      const abertura = siluetaVacia(ancho, alto);
-      añadirBorde(abertura, envolvente(proyectarPuntos(puntosAbertura, camara, ancho, alto)));
+    function prepararRutas({ exterior, abertura: puntosAbertura }, proceso, modelo, fijas) {
+      const silueta = proyectarSilueta(exterior, camara, ancho, alto);
+      const abertura = proyectarSilueta([puntosAbertura], camara, ancho, alto);
       proyectado.copy(puntosAbertura.at(-1)).lerp(puntosAbertura.at(-2), 0.5).project(camara);
       abertura.centroX = (proyectado.x + 1) * ancho / 2;
-      let izquierda = abertura.centroX - 50;
-      let derecha = abertura.centroX + 50;
-      let desdeY = abertura.filas.minimo.findIndex(Number.isFinite) - 38;
-      const hastaY = abertura.filas.minimo.findLastIndex(Number.isFinite) + 20;
-      for (const { x, y } of domo) {
-        izquierda = Math.min(izquierda, x - 14);
-        derecha = Math.max(derecha, x + 14);
-        desdeY = Math.min(desdeY, y - 24);
-      }
+      const filas = abertura.filas.minimo;
       abertura.lesion = {
         centroX: abertura.centroX,
-        izquierda, derecha, desdeY, hastaY,
+        desdeY: filas.findIndex(Number.isFinite),
+        hastaY: filas.findLastIndex(Number.isFinite),
         despejarIzquierda: modelo.inflamacion > 0.8 && camara.matrixWorld.elements[8] > 0.54,
       };
       const nombres = enfoque ? nombresEnfoque : nombresFijos;
@@ -760,17 +741,17 @@ export function crearEtiquetas(lista, titulo, controles) {
         }
         return { etiqueta, anclas };
       });
-      return { tejido, silueta, abertura, muestras };
+      return { silueta, abertura, muestras };
     }
 
-    function calcularRutas({ tejido, silueta, abertura, muestras }, { reticula, fijas } = {}) {
+    function calcularRutas({ silueta, abertura, muestras }, { reticula, fijas, tolerancia } = {}) {
       return muestras.map(({ etiqueta, anclas }) => {
         const opciones = new Map();
         const cajas = new Map();
         const fija = fijas?.get(etiqueta.id).caja;
         for (const [preferencia, ancla] of anclas.entries()) {
-          buscarPosiciones(etiqueta, ancla, preferencia, limite, tejido, silueta, abertura, interfaz,
-            opciones, cajas, { fija, reticula });
+          buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertura, interfaz,
+            opciones, cajas, { fija, reticula, tolerancia });
         }
         return [etiqueta.id, opciones];
       });
@@ -795,9 +776,12 @@ export function crearEtiquetas(lista, titulo, controles) {
         cubiertas = cobertura;
       }
 
-      probarLugares(muestras.map((muestra) => calcularRutas(muestra, { reticula: 8 })));
+      probarLugares(muestras.map((muestra) => calcularRutas(muestra, { reticula: 8, tolerancia: salidaAlternativa })));
       if (cubiertas < total) {
-        probarLugares(muestras.map((muestra) => calcularRutas(muestra, { reticula: 7 })));
+        probarLugares(muestras.map((muestra) => calcularRutas(muestra, { reticula: 8, tolerancia: 44 })));
+      }
+      if (cubiertas < total && !enfoque) {
+        probarLugares(muestras.map((muestra) => calcularRutas(muestra, { reticula: 7, tolerancia: 53 })));
       }
     }
 
@@ -815,7 +799,7 @@ export function crearEtiquetas(lista, titulo, controles) {
       if (cambiaGeometria) {
         // Durante el cambio de paso solo se ajusta el conector a la geometría que se está dibujando.
         const rutas = prepararRutas(contornos(), pasos[paso].nombres, pasos[paso].estado, posiciones);
-        for (const [id, opciones] of calcularRutas(rutas, { fijas: posiciones })) {
+        for (const [id, opciones] of calcularRutas(rutas, { fijas: posiciones, tolerancia: salidaAlternativa })) {
           const otras = [...posiciones.values()].filter((opcion) => opcion.id !== id);
           const ruta = [...opciones.values()].sort((a, b) => a.costo - b.costo)
             .find((opcion) => otras.every((otra) => !obstruye(opcion, otra)));
