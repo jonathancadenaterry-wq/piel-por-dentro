@@ -1,8 +1,8 @@
 import { Color, DoubleSide, Group, LineCurve3, MathUtils, SphereGeometry, Vector3 } from 'three';
-import { superficie, unionEpidermis } from './bloque.js';
+import { superficie } from './bloque.js';
 import {
   alturaPiel, centroPoroZ, desplazarFoliculo, ejeFoliculo, ejeFoliculoZ, ejeVecino,
-  fondoPiel, fondoVecino, perfilFoliculo, perfilVecino, poroVecino,
+  fondoFoliculo, fondoPiel, fondoVecino, perfilFoliculo, perfilVecino, poroVecino,
 } from './perfilFoliculo.js';
 import { arcilla, curva, elipsoide, mallaParametrica, tubo } from './formas.js';
 
@@ -22,13 +22,14 @@ function pelo(trayecto, radio, material, segmentos) {
   }, material);
 }
 
-function conducto(canal, radioBase) {
+function conducto(canal, radioBase, radioBoca) {
   const paredCanal = new Color(0xffce97);
   const lumenCanal = new Color(0xb68b5e);
   return mallaParametrica(12, 16, (u, v) => {
     const centro = canal.getPoint(v);
     const angulo = u * Math.PI;
-    const radio = radioBase * (1 + 0.44 * Math.sin(Math.PI * v));
+    const radio = MathUtils.lerp(radioBoca, radioBase, MathUtils.smoothstep(v, 0, 0.42))
+      * (1 + 0.44 * Math.sin(Math.PI * v));
     return {
       x: centro.x,
       y: centro.y + radio * Math.cos(angulo),
@@ -65,25 +66,27 @@ export function crearFoliculo() {
   grupo.add(bulbo);
 
   const ladoGlandula = new Group();
-  const alturaConducto = 0.91;
+  const alturaConducto = MathUtils.lerp(fondoFoliculo, alturaPiel, 0.68);
   const borde = ejeFoliculo(alturaConducto) + perfilFoliculo(alturaConducto).radio * 0.88;
   ladoGlandula.position.set(borde, alturaConducto, 1.21);
   const canal = curva([
-    [-0.168, 0.028, -0.113], [-0.092, 0.016, 0.030], [0.048, -0.009, 0.081], [0.246, -0.097, 0.078],
+    [-0.131, 0, -0.053], [-0.091, -0.127, 0.010], [0.037, -0.192, 0.081], [0.235, -0.215, 0.078],
   ]);
-  const ducto = conducto(canal, 0.058);
+  const ducto = conducto(canal, 0.042, 0.012);
   ladoGlandula.add(ducto);
   grupo.add(ladoGlandula);
 
   const lobulos = [
     [0.12, -0.074, 0.05, 0.148, 0.090, 0.114, 0.32],
-    [0.29, -0.059, 0.04, 0.155, 0.105, 0.116, -0.25],
-    [0.47, -0.105, 0.05, 0.158, 0.112, 0.111, 0.28],
+    [0.29, -0.113, 0.04, 0.155, 0.105, 0.116, -0.25],
+    [0.47, -0.139, 0.05, 0.158, 0.112, 0.111, 0.28],
     [0.29, -0.175, 0.12, 0.148, 0.099, 0.107, 0.3],
-    [0.45, -0.230, 0.04, 0.143, 0.091, 0.106, -0.28],
+    [0.40, -0.188, 0.066, 0.143, 0.091, 0.106, -0.28],
     [0.14, -0.180, 0.05, 0.141, 0.094, 0.100, 0.28],
   ];
   const grupoGlandula = new Group();
+  // La boca queda más alta que el racimo, bajo las ondas de la capa basal.
+  grupoGlandula.position.y = -0.165;
   ladoGlandula.add(grupoGlandula);
   for (const [x, y, z, rx, ry, rz, rotacion] of lobulos) {
     const lobulo = elipsoide(glandula, [x, y, z], [rx, ry, rz], esferita);
@@ -97,13 +100,8 @@ export function crearFoliculo() {
     const anchoCanal = (ladoGlandula.position.x - ejeFoliculo(alturaConducto)) / (borde - ejeFoliculo(alturaConducto));
     ducto.scale.x = seboConducto.scale.x = 1 + (anchoCanal - 1) * 0.76;
     peloPrincipal.morphTargetInfluences[0] = estado.cerrado;
-    grupoGlandula.scale.setScalar(estado.glandula);
-    for (const [i, lobulo] of grupoGlandula.children.entries()) {
-      const [x, y, , , ry] = lobulos[i];
-      const mundoX = ladoGlandula.position.x + x * estado.glandula;
-      const techo = unionEpidermis(mundoX, fondoPiel) - 0.013;
-      lobulo.position.y = Math.min(y, (techo - alturaConducto) / estado.glandula - ry);
-    }
+    const tamano = estado.glandula;
+    grupoGlandula.scale.set(tamano, tamano * 0.76, tamano);
     hilo.visible = estado.gota > 0.002;
     hilo.scale.set(estado.gota, 1, 1);
     hilo.position.x = 0.22 * (1 - estado.gota);
@@ -151,8 +149,7 @@ export function crearFoliculo() {
   }
 
   const trayectoSebo = curva([
-    [borde + 0.21, alturaConducto - 0.077, 1.29], [borde + 0.04, alturaConducto - 0.006, 1.283],
-    [borde - 0.12, alturaConducto + 0.02, 1.15],
+    ...[0.94, 0.65, 0.31, 0].map((t) => canal.getPoint(t).add(ladoGlandula.position).toArray()),
     [ejeFoliculo(0.98) + 0.06, 0.98, ejeFoliculoZ(0.98) + 0.031],
     [ejeFoliculo(1.14) + 0.06, 1.14, ejeFoliculoZ(1.14) + 0.02],
     [ejeFoliculo(alturaPiel) + 0.06, alturaPiel + 0.03, centroPoroZ],
@@ -165,9 +162,8 @@ export function crearFoliculo() {
     [0.26, 0.866, 1.088], [0.164, 0.93, 1.006], [0.181, 1.063, 0.974],
     [0.226, 1.21, 0.962], [0.236, 1.32, 0.934],
   ]), 0.023, materialSebo, 20, 7);
-  const seboConducto = tubo(curva([
-    [-0.167, 0.018, -0.079], [-0.091, 0.011, 0.034], [0.045, -0.013, 0.080], [0.236, -0.098, 0.080],
-  ]), 0.035, materialSebo, 16, 8);
+  const seboConducto = tubo(curva([0.20, 0.35, 0.54, 0.72, 1].map((t) =>
+    canal.getPoint(t).add(new Vector3(0, -0.004, 0.005)).toArray())), 0.023, materialSebo, 16, 8);
   ladoGlandula.add(seboConducto);
   const gota = elipsoide(materialSebo, trayectoSebo.getPoint(0).toArray(), [0.035, 0.051, 0.036], esferita);
   grupo.add(hilo, gota);
@@ -206,20 +202,18 @@ function crearVecino(materialPelo, materialGlandula) {
   grupo.add(hebra, elipsoide(materialPelo, base, [0.039, 0.053, 0.043], esferita));
 
   // El conducto se abre en el tercio superior y baja un poco hasta el racimo.
-  const alturaConducto = MathUtils.lerp(fondoVecino, y, 0.73);
+  const alturaConducto = MathUtils.lerp(fondoVecino, y, 0.71);
   const pared = ejeVecino(alturaConducto) - perfilVecino(alturaConducto).radio;
   const canal = curva([
-    [pared + 0.075, alturaConducto, 1.079], [pared + 0.029, alturaConducto - 0.013, 1.202],
-    [pared - 0.028, alturaConducto - 0.026, 1.283], [pared - 0.190, alturaConducto - 0.057, 1.263],
+    [pared + 0.042, alturaConducto, 1.173], [pared - 0.010, alturaConducto - 0.045, 1.220],
+    [pared - 0.066, alturaConducto - 0.085, 1.280], [pared - 0.188, alturaConducto - 0.104, 1.273],
   ]);
-  grupo.add(conducto(canal, 0.038));
+  grupo.add(conducto(canal, 0.032, 0.018));
   for (const [dx, dy, rx, ry] of [
-    [-0.101, -0.037, 0.107, 0.061], [-0.238, -0.027, 0.108, 0.071],
-    [-0.311, -0.055, 0.102, 0.065], [-0.211, -0.075, 0.100, 0.064], [-0.103, -0.064, 0.090, 0.060],
+    [-0.101, -0.092, 0.107, 0.053], [-0.238, -0.091, 0.108, 0.060],
+    [-0.311, -0.115, 0.102, 0.054], [-0.211, -0.144, 0.100, 0.055], [-0.103, -0.126, 0.090, 0.052],
   ]) {
-    const centroX = pared + dx;
-    const techo = unionEpidermis(centroX, fondoPiel) - 0.01;
-    grupo.add(elipsoide(materialGlandula, [centroX, Math.min(alturaConducto + dy, techo - ry), 1.255],
+    grupo.add(elipsoide(materialGlandula, [pared + dx, alturaConducto + dy, 1.267],
       [rx, ry, 0.086], esferita));
   }
 

@@ -4,7 +4,7 @@ import { alturaVasosInferior, alturaVasosSuperior } from './redesDermis.js';
 import {
   columnasPapilas, filasPapilas, nivelBasal, nivelEspinoso, nivelGranuloso, texturaCelulas, texturaPapilas,
 } from './texturaCelulas.js';
-import { texturaBrillo, texturaDermis, texturaSuperficie } from './texturasPiel.js';
+import { coordenadaVerticalDermis, texturaBrillo, texturaDermis, texturaSuperficie } from './texturasPiel.js';
 import {
   alturaPiel, centroPoroZ, alturaGrieta, desplazarFoliculo, ejeFoliculo, ejeVecino,
   ensancharFoliculo, fondoFoliculo, fondoPiel, perfilFoliculo, perfilVecino, poroVecino, radioPoro,
@@ -375,7 +375,7 @@ export function crearBloque() {
         const uTextura = frente ? (plano[0] + ancho) / (2 * ancho)
           : cara === 1 ? (fondo - plano[1]) / (2 * fondo)
             : cara === 2 ? (ancho - plano[0]) / (2 * ancho) : u;
-        const vTextura = indice === 2 ? vEpidermis : (y + 0.84) / 2.02;
+        const vTextura = indice === 2 ? vEpidermis : coordenadaVerticalDermis(y);
         if (profundidadBoca) {
           relieve = MathUtils.lerp(relieve, -profundidadBoca, MathUtils.smoothstep(v, 0.67, 1));
           color.lerp(colorPoro, MathUtils.smoothstep(v, 0.66, 1) * (profundidadBoca / 0.298) * 0.7);

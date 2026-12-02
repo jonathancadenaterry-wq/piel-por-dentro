@@ -7,7 +7,12 @@ const rojo = ['#a84535', '#f92e28'];
 const azul = ['#3d557e', '#225ad9'];
 const amarillo = ['#ad822d', '#f7c706'];
 const yMinima = -0.84;
-const altoDermis = 2.02;
+const yMaximaFibras = 1.18;
+const altoDermis = 1.32 - yMinima;
+
+export function coordenadaVerticalDermis(y) {
+  return (y - yMinima) / altoDermis;
+}
 
 function lienzoDeTextura(ancho, alto) {
   const lienzo = document.createElement('canvas');
@@ -41,7 +46,7 @@ function pintarFibras(ctx, min, max, aleatorio) {
   for (const inclinacion of [-0.70, -0.18, 0.32, 0.91]) {
     for (let i = 0; i < (max - min) * 29; i++) {
       const x = min - 0.55 + aleatorio() * (max - min + 0.65);
-      const y = yMinima + aleatorio() * altoDermis;
+      const y = yMinima + aleatorio() * (yMaximaFibras - yMinima);
       const largo = 0.15 + aleatorio() * 0.71;
       const fase = aleatorio() * Math.PI * 2;
       const grosor = 0.005 + aleatorio() * 0.005;
@@ -70,6 +75,43 @@ function vasoCortado(ctx, x, y, colores, radio) {
   ctx.beginPath();
   ctx.ellipse(x - 0.006, y + 0.007, radio * 0.60, radio * 0.42, 0.29, 0, Math.PI * 2);
   ctx.fill();
+}
+
+function radioMascaraVecino(y) {
+  return perfilVecino(y).radio * 1.22;
+}
+
+function muestrearAsa(puntos) {
+  // Se comprueba también el interior de las curvas, donde el canal y las papilas cambian de ancho.
+  let inicio = puntos[0];
+  const muestras = [inicio];
+  for (let i = 1; i < puntos.length - 1; i++) {
+    const control = puntos[i];
+    const fin = control.map((valor, j) => (valor + puntos[i + 1][j]) / 2);
+    for (let j = 1; j <= 8; j++) {
+      const t = j / 8;
+      muestras.push(inicio.map((valor, k) => (1 - t) ** 2 * valor + 2 * t * (1 - t) * control[k] + t ** 2 * fin[k]));
+    }
+    inicio = fin;
+  }
+  const fin = puntos.at(-1);
+  for (let j = 1; j <= 8; j++) {
+    muestras.push(inicio.map((valor, k) => valor + (fin[k] - valor) * j / 8));
+  }
+  return muestras;
+}
+
+function rodearFoliculoVecino(puntos, centro, altura) {
+  const lado = Math.sign(centro - ejeVecino(altura));
+  const borde = (y) => ejeVecino(y) + lado * (radioMascaraVecino(y) + 0.026);
+  if (puntos.every(([x, y]) => (x - borde(y)) * lado >= 0)) return puntos;
+
+  // Se curva el asa entera por el mismo lado del canal para conservar las dos ramas.
+  return puntos.map(([x, y]) => {
+    const limite = borde(y) + lado * 0.073;
+    const eje = lado < 0 ? Math.min(centro, limite) : Math.max(centro, limite);
+    return [eje + (x - centro) * 0.64, y];
+  });
 }
 
 function pintarRedVascular(ctx, min, max, techo, fondo, tronco, ladoFoliculo) {
@@ -125,11 +167,15 @@ function pintarRedVascular(ctx, min, max, techo, fondo, tronco, ladoFoliculo) {
     const inclinacion = Math.abs(desvio) > 0.014 ? ladoFoliculo : 0;
     const ida = c - 0.091 + inclinacion * 0.16;
     const vuelta = c + 0.104 + inclinacion * 0.19;
-    vaso(ctx, [
+    const asa = muestrearAsa([
       [ida, alto(ida)], [ida, y - 0.18], [c - 0.037, y - 0.064],
       [c + 0.012, punta], [c + 0.054, y - 0.054], [vuelta, y - 0.16],
       [vuelta, alto(vuelta) - 0.066],
-    ].map(fueraDelCanal), rojo, 0.012);
+    ].map(fueraDelCanal));
+    const trayecto = ladoFoliculo < 0 ? rodearFoliculoVecino(asa, c, punta) : asa;
+    vaso(ctx, trayecto.map(([x, y]) => [
+      x, Math.min(y, techo(x - 0.016) - 0.026, techo(x + 0.016) - 0.026),
+    ]), rojo, 0.012);
   }
   return papilas;
 }
@@ -168,13 +214,13 @@ function pintarNervios(ctx, min, max, papilas, tronco, invertir) {
 
 export function texturaDermis(largo, cara, techo, fondo) {
   const ancho = Math.round(1024 * largo / 6.36);
-  const alto = 326;
+  const alto = 348;
   const ctx = lienzoDeTextura(ancho, alto);
   const aleatorio = azar(528 + cara * 27);
   const limite = largo / 2;
   ctx.fillStyle = '#f2e8d9';
   ctx.fillRect(0, 0, ancho, alto);
-  ctx.setTransform(ancho / largo, 0, 0, -alto / altoDermis, ancho / 2, alto * (1 + yMinima / altoDermis));
+  ctx.setTransform(ancho / largo, 0, 0, -alto / altoDermis, ancho / 2, alto * (1 - coordenadaVerticalDermis(0)));
   ctx.lineCap = 'round';
   pintarFibras(ctx, -limite, limite, aleatorio);
   const zonas = cara === 0
@@ -193,7 +239,7 @@ export function texturaDermis(largo, cara, techo, fondo) {
       const y = yMinima + (1 - py / alto) * altoDermis;
       for (const [centro, radio] of [
         [ejeFoliculo(y), perfilFoliculo(y).radio * 1.09],
-        [ejeVecino(y), perfilVecino(y).radio * 1.22],
+        [ejeVecino(y), radioMascaraVecino(y)],
       ]) {
         if (radio <= 0) continue;
         const relleno = ctx.createLinearGradient(centro - radio, 0, centro + radio, 0);
