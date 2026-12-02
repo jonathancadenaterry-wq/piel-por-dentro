@@ -1,26 +1,32 @@
-// Cada paso describe el estado completo de la maqueta. Los nueve son vistas didácticas.
+// Cada paso define el estado completo y los nombres que acompañan el proceso.
 const sano = {
   glandula: 1, sebo: 0, brillo: 0, escamas: 0, tapon: 0, dilatacion: 0, cerrado: 0,
-  puntoBlanco: 0, abierto: 0, bacterias: 0, inflamacion: 0, globulos: 0, pus: 0, gota: 1,
+  puntoNegro: 0, bacterias: 0, inflamacion: 0, globulos: 0, gota: 1,
 };
-const exceso = { ...sano, glandula: 1.24, sebo: 1, brillo: 1, gota: 0 };
+
 const obstruido = {
-  ...exceso, sebo: 0.22, brillo: 0, escamas: 0.18, tapon: 1, dilatacion: 0.30, bacterias: 0.065,
+  ...sano, glandula: 1.26, sebo: 1, brillo: 0.22, escamas: 1, tapon: 1,
+  dilatacion: 0.31, puntoNegro: 1, gota: 0,
 };
-const cerrado = {
-  ...obstruido, glandula: 0.93, sebo: 0, escamas: 0, dilatacion: 0.94, cerrado: 1, puntoBlanco: 1,
+
+const poblado = {
+  ...obstruido, glandula: 0.87, sebo: 0, brillo: 0, escamas: 0,
+  dilatacion: 1, cerrado: 1, bacterias: 1,
 };
-const poblado = { ...cerrado, glandula: 0.84, dilatacion: 1, bacterias: 1 };
-const inflamado = { ...poblado, glandula: 0.76, puntoBlanco: 0, inflamacion: 1, globulos: 1, bacterias: 0.52 };
 
 export const pasos = [
-  { nombre: 'PIEL SANA', estado: sano },
-  { nombre: 'SEBO', estado: exceso },
-  { nombre: 'CÉLULAS MUERTAS', estado: { ...exceso, brillo: 0.58, escamas: 1 } },
-  { nombre: 'TAPÓN', estado: obstruido },
-  { nombre: 'PUNTO NEGRO', estado: { ...obstruido, glandula: 1.07, brillo: 0.18, dilatacion: 0.57, abierto: 1 } },
-  { nombre: 'PUNTO BLANCO', estado: cerrado },
-  { nombre: 'BACTERIAS', estado: poblado },
-  { nombre: 'INFLAMACIÓN', estado: inflamado },
-  { nombre: 'PUS', estado: { ...inflamado, glandula: 0.69, bacterias: 0.23, pus: 1 } },
+  { nombre: 'PIEL SANA', estado: sano, nombres: [] },
+  {
+    nombre: 'SEBO Y CÉLULAS MUERTAS', estado: obstruido,
+    nombres: ['sebo', 'escamas', 'puntoNegro'],
+  },
+  {
+    nombre: 'PROLIFERACIÓN BACTERIANA', estado: poblado,
+    nombres: ['bacterias', 'espinilla', 'puntoNegro'],
+  },
+  {
+    nombre: 'RUPTURA E INFLAMACIÓN',
+    estado: { ...poblado, glandula: 0.78, bacterias: 0.21, inflamacion: 1, globulos: 1 },
+    nombres: ['ruptura', 'inflamacion', 'pus', 'puntoNegro'],
+  },
 ];

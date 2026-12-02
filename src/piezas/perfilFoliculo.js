@@ -28,16 +28,25 @@ export function ensancharFoliculo(x, y) {
   const distancia = x - ejeFoliculo(y);
   const { radio } = perfilFoliculo(y);
   const cuerpo = MathUtils.smoothstep(y, fondoFoliculo, 0.36) * (1 - MathUtils.smoothstep(y, 0.65, 1.30));
-  return 0.49 * MathUtils.clamp(distancia / Math.max(radio, 0.16), -1, 1)
+  return 0.49 * MathUtils.smoothstep(x, -1.40, -1.17) * MathUtils.clamp(distancia / Math.max(radio, 0.16), -1, 1)
     * Math.exp(-((Math.max(0, Math.abs(distancia) - radio) / 0.61) ** 2)) * cuerpo;
 }
 
-export function abrirFoliculo(x, y) {
-  const distancia = x - ejeFoliculo(y);
-  const cuello = MathUtils.smoothstep(y, 0.87, 1.20) * (1 - MathUtils.smoothstep(y, 1.29, 1.43));
-  return 0.45 * distancia * Math.exp(-((distancia / 0.48) ** 2)) * cuello;
+export function desplazarFoliculo(x, y, { dilatacion }) {
+  return x + ensancharFoliculo(x, y) * dilatacion;
 }
 
-export function desplazarFoliculo(x, y, { dilatacion, abierto }) {
-  return x + ensancharFoliculo(x, y) * dilatacion + abrirFoliculo(x, y) * abierto;
+// El comedón vecino tiene su propio corte, poro y eje.
+export const poroVecino = { x: -1.68, z: 0.92, radio: 0.165 };
+
+export function ejeVecino(y) {
+  return poroVecino.x - 0.13 * (alturaPiel - y);
+}
+
+export function perfilVecino(y) {
+  const base = MathUtils.clamp((y - 0.56) / 0.23, 0, 1);
+  const borde = 1 - MathUtils.smoothstep(y, 1.30, 1.40);
+  const cuello = MathUtils.smoothstep(y, 0.89, 1.17);
+  const amplitud = Math.sqrt(base * (2 - base)) * borde;
+  return { radio: amplitud * (0.27 - 0.11 * cuello), profundidad: 0.26 * amplitud };
 }

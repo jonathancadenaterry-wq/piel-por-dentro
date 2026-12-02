@@ -104,15 +104,17 @@ body {
   inset-inline: 16px;
   margin: 0;
   text-align: center;
-  font-size: clamp(2.4rem, 8.7vw, 5.25rem);
+  font-size: clamp(1.75rem, 8.7vw, 5.25rem);
   font-weight: 700;
   line-height: .98;
-  letter-spacing: .035em;
+  min-height: 1.96em;
+  letter-spacing: .028em;
+  text-wrap: balance;
   text-shadow: 0 3px 1px #3a6c88a6, 0 7px 20px #305b7766;
   pointer-events: none;
 }
 
-#reiniciar, #nombres {
+#reiniciar, .opciones [role="switch"] {
   padding: 0 1.4rem;
   min-height: 48px;
   white-space: nowrap;
@@ -127,9 +129,9 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-#reiniciar:active, #nombres:active { background: #e0f2f9; }
+#reiniciar:active, .opciones [role="switch"]:active { background: #e0f2f9; }
 
-#reiniciar:focus-visible, #nombres:focus-visible, #selector button:focus-visible {
+#reiniciar:focus-visible, .opciones [role="switch"]:focus-visible, #selector button:focus-visible {
   outline: 3px solid #285d7b;
   outline-offset: -3px;
 }
@@ -148,16 +150,16 @@ body {
 
 .opciones {
   display: flex;
-  gap: 8px;
+  gap: clamp(4px, 2vw, 8px);
 }
 
-#reiniciar, #nombres, #selector { pointer-events: auto; }
+#reiniciar, .opciones [role="switch"], #selector { pointer-events: auto; }
 
-#nombres:not([hidden]) {
+.opciones [role="switch"]:not([hidden]) {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding-inline: 14px;
+  padding-inline: clamp(8px, 2.6vw, 14px);
 }
 
 .interruptor {
@@ -177,14 +179,14 @@ body {
   background: #fff;
 }
 
-#nombres[aria-checked="true"] .interruptor { background: #275c77; }
-#nombres[aria-checked="true"] .interruptor::before { transform: translateX(13px); }
+.opciones [aria-checked="true"] .interruptor { background: #275c77; }
+.opciones [aria-checked="true"] .interruptor::before { transform: translateX(13px); }
 
 #selector:not([hidden]) {
   --espacio: clamp(1px, .5vw, 4px);
   display: grid;
   width: min(100%, 540px);
-  grid-template-columns: minmax(0, 1fr) minmax(0, 9fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--cantidad-fr)) minmax(0, 1fr);
   gap: var(--espacio);
   padding: 3px;
   border: 1px solid #fff;
@@ -195,7 +197,7 @@ body {
 
 #numeros {
   display: grid;
-  grid-template-columns: repeat(9, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--cantidad), minmax(0, 1fr));
   gap: var(--espacio);
 }
 
@@ -226,9 +228,10 @@ body {
   #nombre {
     top: calc(env(safe-area-inset-top, 0px) + 12px);
     font-size: clamp(1.65rem, 7.5vh, 2.65rem);
+    min-height: .98em;
   }
 
-  #reiniciar, #nombres {
+  #reiniciar, .opciones [role="switch"] {
     min-height: 44px;
     font-size: .9rem;
   }
@@ -238,4 +241,14 @@ body {
     justify-content: center;
     align-items: center;
   }
+}
+
+@media (max-width: 420px) {
+  #reiniciar { padding-inline: clamp(9px, 3.2vw, 15px); }
+}
+
+@media (max-width: 350px) {
+  .opciones { font-size: .875rem; }
+  .opciones [role="switch"]:not([hidden]) { gap: 4px; }
+  .interruptor { flex: 0 0 31px; }
 }

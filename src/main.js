@@ -9,6 +9,7 @@ const lienzo = document.querySelector('#maqueta');
 const boton = document.querySelector('#reiniciar');
 const nombre = document.querySelector('#nombre');
 const nombres = document.querySelector('#nombres');
+const enfoque = document.querySelector('#enfoque');
 const etiquetas = crearEtiquetas(document.querySelector('#etiquetas'), nombre, document.querySelector('.controles'));
 let escena;
 try {
@@ -29,5 +30,10 @@ if (escena) {
     etiquetas.mostrar(visible);
     escena.pedirCuadro();
   });
-  nombres.hidden = false;
+  enfoque.addEventListener('click', () => {
+    const activo = enfoque.getAttribute('aria-checked') === 'false';
+    enfoque.setAttribute('aria-checked', activo);
+    escena.enfocar(activo);
+  });
+  nombres.hidden = enfoque.hidden = false;
 }

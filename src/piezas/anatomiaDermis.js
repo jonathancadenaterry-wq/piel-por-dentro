@@ -54,13 +54,13 @@ function crearSudoripara(grupo) {
 }
 
 function crearMusculo(grupo) {
-  const yInicio = 0.38;
+  const yInicio = 0.35;
   const xInicio = ejeFoliculo(yInicio) + perfilFoliculo(yInicio).radio * 0.99;
-  const xSuperior = 2.46;
-  const ySuperior = unionEpidermis(xSuperior, frente) - 0.018;
+  const xSuperior = 1.77;
+  const ySuperior = unionEpidermis(xSuperior, frente) - 0.026;
   const trayecto = curva([
-    [xInicio, yInicio, frente + 0.026], [1.04, 0.41, frente + 0.068],
-    [1.60, 0.53, frente + 0.062], [2.14, 0.70, frente + 0.041], [xSuperior, ySuperior, frente + 0.014],
+    [xInicio, yInicio, frente + 0.026], [0.88, 0.403, frente + 0.053],
+    [1.23, 0.54, frente + 0.074], [1.56, 0.72, frente + 0.069], [xSuperior, ySuperior, frente + 0.014],
   ]);
   const colorBanda = new Color(0xc62927);
   const colorFibra = new Color(0xff9b80);
@@ -71,7 +71,7 @@ function crearMusculo(grupo) {
     const centro = trayecto.getPoint(v);
     const tangente = trayecto.getTangent(v);
     const angulo = Math.PI * 2 * u;
-    const ancho = 0.146 * Math.sin(Math.PI * v) ** 0.64 + 0.009;
+    const ancho = 0.082 * Math.sin(Math.PI * v) ** 0.64 + 0.009;
     const fibra = 0.5 + 0.5 * Math.cos(angulo * 8 + 0.50 * Math.sin(v * 8) + v * 3.4);
     const lado = Math.sin(angulo) * ancho;
     return {
@@ -149,7 +149,7 @@ function crearNervios(grupo) {
   });
   const nervios = tubos(tramos, arcilla(amarilloNervios, { roughness: 0.64, sheen: 0.035 }), 7);
   grupo.add(nervios);
-  return puntosEnTubos(nervios, tramos);
+  return puntosEnTubos(nervios, [tramos[0], tramos[3], tramos[1], tramos[4], tramos[2], tramos[5]]);
 }
 
 export function crearAnatomiaDermis() {

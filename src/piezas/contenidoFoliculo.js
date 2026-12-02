@@ -9,8 +9,8 @@ const xPoro = ejeFoliculo(alturaPiel);
 const puntoMedio = new Vector3();
 
 function seccionTapon(xLocal, yLocal, estado, destino) {
-  const inferior = 0.53 - 0.17 * estado.abierto - 0.425 * estado.cerrado;
-  const superior = 1.345 - 0.055 * estado.pus;
+  const inferior = 0.76 - 0.645 * estado.cerrado;
+  const superior = 1.345 - 0.55 * estado.inflamacion;
   const y = MathUtils.lerp(inferior, superior, (yLocal + 1) / 2);
   const ancho = perfilFoliculo(y).radio * (0.82 + 0.12 * estado.cerrado);
   const x = ejeFoliculo(y) + xLocal * ancho;
@@ -24,7 +24,7 @@ function seccionTapon(xLocal, yLocal, estado, destino) {
 function crearTapon() {
   const claro = new Color(0xffe8b7);
   const oscuro = new Color(0xcf9f6e);
-  const interior = { dilatacion: 0, abierto: 0, cerrado: 0, pus: 0 };
+  const interior = { dilatacion: 0, cerrado: 0, inflamacion: 0 };
   const pieza = mallaParametrica(36, 32, (u, v) => {
     const a = u * Math.PI * 2;
     const ondulacion = 1 + 0.019 * Math.sin(a * 5 + v * 4) + 0.022 * Math.sin(v * 8 - a * 3);
@@ -97,44 +97,36 @@ export function crearContenidoFoliculo(materialSebo, arteria) {
     };
   }, materialSebo);
   sebo.position.set(0, 0.85, 0.986);
-  const gotas = [
-    [xPoro + 0.01, centroPoroZ - 0.016, 0.105, 0.046, 0.076],
-    [xPoro + 0.136, centroPoroZ - 0.114, 0.085, 0.032, 0.054],
-    [xPoro + 0.211, centroPoroZ - 0.174, 0.044, 0.020, 0.031],
-  ].map(([x, z, rx, ry, rz], i) => ({
-    pieza: elipsoide(materialSebo, [x, superficie(x, z) + (i ? -0.007 : -0.008), z], [1, 1, 1], esfera),
-    rx, ry, rz,
-  }));
-  const punta = elipsoide(arcilla(0x463127, { roughness: 0.64 }), [
-    xPoro, superficie(xPoro, centroPoroZ) - 0.050, centroPoroZ,
+  const gota = elipsoide(materialSebo, [
+    xPoro, superficie(xPoro, centroPoroZ) - 0.039, centroPoroZ,
   ], [1, 1, 1], esfera);
-  const cuello = elipsoide(arcilla(0xf3d5a8), [xPoro, 1.295, 1.005], [1, 1, 1], esfera);
+  const cuello = elipsoide(arcilla(0xf6d89e), [xPoro, 1.254, 1.065], [1, 1, 1], esfera);
 
-  const materialPus = arcilla(0xf6d382, { roughness: 0.36, clearcoat: 0.76, clearcoatRoughness: 0.23 });
+  const materialPus = arcilla(0xf5c86f, { roughness: 0.36, clearcoat: 0.76, clearcoatRoughness: 0.23 });
   const pus = mallaParametrica(30, 18, (u, v) => {
     const a = u * Math.PI * 2;
     const onda = 1 + 0.058 * v * Math.cos(a * 4 + 0.24) + 0.044 * v * Math.sin(a * 7);
-    const dy = 0.335 * v * Math.sin(a) * onda;
-    const y = 1.08 + dy;
+    const dy = 0.365 * v * Math.sin(a) * onda;
+    const y = 1.112 + dy;
     return {
-      x: ejeFoliculo(y) + 0.47 * (1 - 0.71 * MathUtils.smoothstep(y, 1.22, 1.43)) * v * Math.cos(a) * onda,
+      x: ejeFoliculo(y) + 0.53 * (1 - 0.71 * MathUtils.smoothstep(y, 1.22, 1.43)) * v * Math.cos(a) * onda,
       y: dy,
-      z: 0.081 * (1 - v ** 2) - 0.14 * MathUtils.smoothstep(y, 1.30, 1.44),
+      z: 0.071 * (1 - v ** 2) - 0.139 * MathUtils.smoothstep(y, 1.31, 1.48),
     };
   }, materialPus, true);
-  pus.position.set(0, 1.08, 1.151);
+  pus.position.set(0, 1.112, 1.170);
 
-  const materialFisura = arcilla(0x63312d, { roughness: 0.77, sheen: 0 });
+  const materialFisura = arcilla(0x663331, { roughness: 0.77, sheen: 0 });
   const origenFisura = new Vector3(-0.92, alturaGrieta, 1.22);
   const fisuras = [
-    [[-0.76, 0.557, 1.16], [-0.855, 0.521, 1.229], [-0.918, 0.551, 1.262],
-      [-1.001, 0.505, 1.262], [-1.117, 0.482, 1.243]],
-    [[-0.922, 0.550, 1.263], [-0.984, 0.594, 1.272], [-1.059, 0.575, 1.250]],
+    [[-0.71, 0.63, 1.222], [-0.805, 0.59, 1.263], [-0.899, 0.576, 1.285],
+      [-0.978, 0.496, 1.272], [-1.12, 0.481, 1.258]],
+    [[-0.899, 0.576, 1.285], [-0.977, 0.666, 1.287], [-1.087, 0.628, 1.271]],
   ].map((puntos) => {
     const trayecto = curva(puntos);
     const pieza = mallaParametrica(1, 18, (u, v) => {
       const centro = trayecto.getPoint(v).sub(origenFisura);
-      centro.y += (u - 0.5) * 0.063 * Math.sin(Math.PI * v) ** 0.60;
+      centro.y += (u - 0.5) * 0.102 * Math.sin(Math.PI * v) ** 0.60;
       return centro;
     }, materialFisura);
     pieza.position.copy(origenFisura);
@@ -142,9 +134,9 @@ export function crearContenidoFoliculo(materialSebo, arteria) {
   });
   const mezcla = arcilla(0xf4dbac, { roughness: 0.60, sheen: 0.04 });
   const fuga = [
-    [-0.69, alturaGrieta + 0.014, 1.166, 0.134, 0.053, 0.070, -0.35],
-    [-0.86, alturaGrieta - 0.025, 1.224, 0.103, 0.050, 0.054, -0.49],
-    [-1.01, alturaGrieta - 0.068, 1.252, 0.084, 0.046, 0.041, 0.37],
+    [-0.68, alturaGrieta + 0.048, 1.187, 0.175, 0.059, 0.069, -0.29],
+    [-0.88, alturaGrieta + 0.002, 1.246, 0.12, 0.048, 0.054, -0.40],
+    [-1.02, alturaGrieta - 0.049, 1.262, 0.089, 0.051, 0.043, -0.37],
     [-1.135, alturaGrieta - 0.107, 1.245, 0.044, 0.035, 0.034, -0.9],
   ].map(([x, y, z, rx, ry, rz, giro]) => {
     const pieza = elipsoide(mezcla, [x, y, z], [1, 1, 1], esfera);
@@ -152,23 +144,23 @@ export function crearContenidoFoliculo(materialSebo, arteria) {
     return { pieza, rx, ry, rz };
   });
 
-  const posicionesEscamas = Array.from({ length: 16 }, (_, i) => {
+  const posicionesEscamas = Array.from({ length: 19 }, (_, i) => {
     const fila = Math.floor(i / 4);
-    const y = 1.263 - fila * 0.133 + (aleatorio() - 0.5) * 0.073;
+    const y = 1.28 - fila * 0.123 + (aleatorio() - 0.5) * 0.073;
     return {
       x: ejeFoliculo(y) + perfilFoliculo(y).radio * [-0.79, -0.58, 0.59, 0.82][i % 4],
       y,
-      z: 1.046 + (i % 4 === 0 || i % 4 === 3 ? 0.063 : 0.012) + aleatorio() * 0.026,
-      radio: 0.053 + aleatorio() * 0.037,
+      z: 1.157 + (i % 4 === 0 || i % 4 === 3 ? 0.029 : 0.003) + aleatorio() * 0.025,
+      radio: 0.059 + aleatorio() * 0.025,
       giro: (aleatorio() - 0.5) * 2.4,
     };
   });
-  const escamas = new InstancedMesh(esfera, arcilla(0xffedc7), posicionesEscamas.length);
-  const nucleos = new InstancedMesh(esfera, arcilla(0xe1a066), posicionesEscamas.length);
+  const escamas = new InstancedMesh(esfera, arcilla(0xfff6de), posicionesEscamas.length);
+  const nucleos = new InstancedMesh(esfera, arcilla(0xc78151), posicionesEscamas.length);
 
-  const posicionesBacterias = Array.from({ length: 68 }, (_, i) => {
+  const posicionesBacterias = Array.from({ length: 62 }, (_, i) => {
     const angulo = i * Math.PI * (3 - Math.sqrt(5));
-    const radio = Math.sqrt((i + 0.5) / 68) * 0.89;
+    const radio = Math.sqrt((i + 0.5) / 62) * 0.80;
     return {
       x: Math.cos(angulo) * radio,
       y: Math.sin(angulo) * radio,
@@ -177,41 +169,63 @@ export function crearContenidoFoliculo(materialSebo, arteria) {
   });
   const bacterias = new InstancedMesh(
     new CapsuleGeometry(0.0168, 0.039, 2, 6),
-    arcilla(0x8a4ba2, { roughness: 0.62, sheen: 0.05 }),
+    arcilla(0x70378e, { roughness: 0.62, sheen: 0.05 }),
     posicionesBacterias.length,
   );
-  const globulos = new InstancedMesh(geometriaGlobulo(), arcilla(0xf8f8ed, { roughness: 0.53 }), 9);
+  const defensas = [
+    [0.66, 0.033, 0.056], [0.76, -0.082, 0.051], [0.83, 0.049, 0.057], [0.91, 0.111, 0.045],
+    [1.08, -0.095, 0.057], [1.19, 0.029, 0.048], [1.23, -0.078, 0.059], [1.39, 0.101, 0.054],
+    [1.48, -0.046, 0.048], [1.59, 0.014, 0.056], [1.73, 0.083, 0.047],
+  ];
   const salidaArteria = curva([
-    arteria.getPoint(1).toArray(), [-1.26, 0.24, 1.31], [-1.23, 0.34, 1.319], [-1.05, 0.43, 1.30], [-0.91, alturaGrieta + 0.116, 1.255],
+    arteria.getPoint(1).toArray(), [-1.31, 0.30, 1.32], [-1.20, 0.35, 1.321],
+    [-1.11, 0.45, 1.312], [-0.98, 0.56, 1.288],
   ]);
+  const materialGlobulo = arcilla(0xfffbec, { roughness: 0.52 });
+  const geometriaDefensa = geometriaGlobulo();
+  const globulos = new InstancedMesh(geometriaDefensa, materialGlobulo, defensas.length);
+  const globulosPus = new InstancedMesh(geometriaDefensa, materialGlobulo, 22);
+  const ubicacionesPus = Array.from({ length: globulosPus.count }, (_, i) => {
+    const angulo = i * Math.PI * (3 - Math.sqrt(5));
+    const radio = Math.sqrt((i + 0.5) / globulosPus.count) * 0.89;
+    const dy = radio * Math.sin(angulo) * 0.295;
+    const y = 1.112 + dy;
+    return [ejeFoliculo(y) + radio * Math.cos(angulo) * 0.48 * (1 - 0.70 * MathUtils.smoothstep(y, 1.22, 1.42)),
+      dy, 0.066 * (1 - radio ** 2) - 0.10 * MathUtils.smoothstep(y, 1.31, 1.47),
+      0.024 + aleatorio() * 0.019];
+  });
 
-  for (const instancias of [escamas, nucleos, bacterias, globulos]) instancias.frustumCulled = false;
-  grupo.add(sebo, tapon.pieza, cuello, punta, pus, escamas, nucleos, bacterias, globulos, ...fisuras);
-  for (const { pieza } of [...gotas, ...fuga]) grupo.add(pieza);
+  for (const instancias of [escamas, nucleos, bacterias, globulos, globulosPus]) instancias.frustumCulled = false;
+  grupo.add(sebo, tapon.pieza, cuello, gota, pus, escamas, nucleos, bacterias, globulos, globulosPus, ...fisuras);
+  for (const { pieza } of fuga) grupo.add(pieza);
 
   function actualizarContenido(estado) {
     const volumen = estado.sebo;
     sebo.visible = volumen > 0.002;
     sebo.scale.set(volumen ** 0.42, volumen ** 0.54, volumen);
-    for (const { pieza, rx, ry, rz } of gotas) {
-      const factor = MathUtils.smoothstep(volumen, 0.33, 1);
-      pieza.visible = factor > 0.002;
-      pieza.scale.set(rx, ry, rz).multiplyScalar(factor);
-    }
+    gota.visible = volumen > 0.002;
+    gota.scale.set(0.051, 0.048, 0.049).multiplyScalar(volumen);
 
     tapon.ajustar(estado);
-    cuello.visible = estado.tapon > 0.002;
-    cuello.position.z = 1.004 - 0.034 * estado.abierto;
-    cuello.position.y = 1.267 + 0.037 * estado.abierto - 0.036 * estado.cerrado;
-    cuello.scale.set(0.107 + 0.055 * estado.abierto, 0.071 + 0.018 * estado.abierto, 0.102)
-      .multiplyScalar(estado.tapon * (1 - 0.78 * estado.pus));
-    punta.visible = estado.abierto > 0.002;
-    punta.scale.set(0.147, 0.067, 0.125).multiplyScalar(estado.abierto);
+    const taponEnPoro = estado.tapon * (1 - estado.cerrado);
+    cuello.visible = taponEnPoro > 0.002;
+    cuello.scale.set(0.141, 0.109, 0.128).multiplyScalar(taponEnPoro);
 
-    pus.visible = estado.pus > 0.002;
-    pus.scale.set(estado.pus, estado.pus, 0.76 + 0.24 * estado.pus);
-    pus.position.y = 0.91 + 0.17 * estado.pus;
-    pus.position.z = 1.151 - 0.22 * (1 - estado.pus);
+    const bolsa = estado.inflamacion;
+    pus.visible = globulosPus.visible = bolsa > 0.002;
+    pus.scale.set(bolsa, bolsa, 0.76 + 0.24 * bolsa);
+    pus.position.y = 0.92 + 0.192 * bolsa;
+    pus.position.z = 1.170 - 0.22 * (1 - bolsa);
+    if (globulosPus.visible) {
+      ubicacionesPus.forEach(([x, y, z, radio], i) => {
+        muestra.position.set(x * bolsa, pus.position.y + y * bolsa, pus.position.z + z);
+        muestra.rotation.set(i * 0.74, i * 1.18, i);
+        muestra.scale.setScalar(radio * bolsa);
+        muestra.updateMatrix();
+        globulosPus.setMatrixAt(i, muestra.matrix);
+      });
+      globulosPus.instanceMatrix.needsUpdate = true;
+    }
 
     for (const pieza of fisuras) {
       pieza.visible = estado.inflamacion > 0.005;
@@ -219,7 +233,7 @@ export function crearContenidoFoliculo(materialSebo, arteria) {
     }
     for (const { pieza, rx, ry, rz } of fuga) {
       pieza.visible = estado.inflamacion > 0.002;
-      pieza.scale.set(rx, ry, rz).multiplyScalar(estado.inflamacion * (1 - 0.28 * estado.pus));
+      pieza.scale.set(rx, ry, rz).multiplyScalar(estado.inflamacion);
     }
 
     escamas.visible = nucleos.visible = estado.escamas > 0.002;
@@ -241,16 +255,17 @@ export function crearContenidoFoliculo(materialSebo, arteria) {
 
     globulos.visible = estado.globulos > 0.002;
     if (globulos.visible) {
-      for (let i = 0; i < globulos.count; i++) {
-        const recorrido = (1.88 - i * 0.161) * estado.globulos;
+      defensas.forEach(([avance, separacion, radio], i) => {
+        const recorrido = avance * estado.globulos;
         if (recorrido <= 1) arteria.getPointAt(recorrido, punto);
         else salidaArteria.getPointAt(recorrido - 1, punto);
-        muestra.position.copy(punto);
+        const separado = separacion * MathUtils.smoothstep(recorrido, 0.50, 0.87);
+        muestra.position.set(punto.x + separado * 0.51, punto.y - separado, punto.z + Math.abs(separado) * 0.22);
         muestra.rotation.set(i * 0.73, i * 1.2, i);
-        muestra.scale.setScalar((i < 4 ? 0.061 : 0.051) * estado.globulos);
+        muestra.scale.setScalar(radio * estado.globulos);
         muestra.updateMatrix();
         globulos.setMatrixAt(i, muestra.matrix);
-      }
+      });
       globulos.instanceMatrix.needsUpdate = true;
     }
   }
@@ -276,5 +291,31 @@ export function crearContenidoFoliculo(materialSebo, arteria) {
     bacterias.instanceMatrix.needsUpdate = true;
   }
 
-  return { grupo, actualizarContenido, animarBacterias };
+  function anclar(pieza, x, y, z) {
+    return { pieza, punto: (destino) => pieza.localToWorld(destino.set(x, y, z)) };
+  }
+
+  const anclajes = {
+    sebo: [anclar(gota, 0, 0.72, 0.36), anclar(sebo, 0.08, 0.24, 0.145)],
+    escamas: [3, 0, 5, 4, 7, 8, 11, 12, 15, 16, 18].map((i) => ({
+      pieza: escamas, punto: (destino) => {
+        escamas.getMatrixAt(i, muestra.matrix);
+        return escamas.localToWorld(destino.set(-0.51, 0.24, 0.63).applyMatrix4(muestra.matrix));
+      },
+    })),
+    bacterias: [0, 3, 6, 12, 20, 31, 44].map((i) => ({
+      pieza: bacterias, punto: (destino) => {
+        bacterias.getMatrixAt(i, muestra.matrix);
+        return bacterias.localToWorld(destino.set(0, 0, 0).applyMatrix4(muestra.matrix));
+      },
+    })),
+    ruptura: fisuras.flatMap((pieza) => [0.37, 0.5, 0.64, 0.78].map((v) => ({
+      pieza, punto: (destino) => pieza.localToWorld(destino.fromBufferAttribute(
+        pieza.geometry.attributes.position, Math.round(v * 18) * 2 + 1,
+      )),
+    }))).concat(fuga.slice(1).map(({ pieza }) => anclar(pieza, 0, 0.18, 0.6))),
+    pus: [anclar(pus, 0.10, 0.16, 0.046), anclar(pus, 0.20, 0.05, 0.053),
+      anclar(pus, -0.13, 0.17, 0.041), anclar(pus, -0.19, 0.09, 0.050)],
+  };
+  return { grupo, actualizarContenido, animarBacterias, anclajes };
 }

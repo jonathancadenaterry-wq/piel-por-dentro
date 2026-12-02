@@ -1,6 +1,6 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { azar } from './formas.js';
-import { ejeFoliculo, perfilFoliculo } from './perfilFoliculo.js';
+import { ejeFoliculo, ejeVecino, perfilFoliculo, perfilVecino } from './perfilFoliculo.js';
 import { alturaVasosInferior, alturaVasosSuperior, arteriaIzquierda, desnivelVena, entradaArteria, troncosNervios, vasosPequenos } from './redesDermis.js';
 
 const rojo = ['#a84535', '#f92e28'];
@@ -191,16 +191,19 @@ export function texturaDermis(largo, cara, techo, fondo) {
     // Las redes del tejido se interrumpen al llegar a la pared abierta del folículo.
     for (let py = 0; py < alto; py++) {
       const y = yMinima + (1 - py / alto) * altoDermis;
-      const { radio } = perfilFoliculo(y);
-      if (radio <= 0) continue;
-      const centro = ejeFoliculo(y);
-      const relleno = ctx.createLinearGradient(centro - radio * 1.09, 0, centro + radio * 1.09, 0);
-      relleno.addColorStop(0, '#f2e8d900');
-      relleno.addColorStop(0.095, '#faf2e8');
-      relleno.addColorStop(0.905, '#faf2e8');
-      relleno.addColorStop(1, '#f2e8d900');
-      ctx.fillStyle = relleno;
-      ctx.fillRect(centro - radio * 1.09, y - altoDermis / alto, radio * 2.18, altoDermis / alto);
+      for (const [centro, radio] of [
+        [ejeFoliculo(y), perfilFoliculo(y).radio * 1.09],
+        [ejeVecino(y), perfilVecino(y).radio * 1.22],
+      ]) {
+        if (radio <= 0) continue;
+        const relleno = ctx.createLinearGradient(centro - radio, 0, centro + radio, 0);
+        relleno.addColorStop(0, '#f2e8d900');
+        relleno.addColorStop(0.095, '#faf2e8');
+        relleno.addColorStop(0.905, '#faf2e8');
+        relleno.addColorStop(1, '#f2e8d900');
+        ctx.fillStyle = relleno;
+        ctx.fillRect(centro - radio, y - altoDermis / alto, radio * 2, altoDermis / alto);
+      }
     }
   }
   return mapaDe(ctx);

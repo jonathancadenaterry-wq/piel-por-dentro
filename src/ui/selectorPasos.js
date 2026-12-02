@@ -13,6 +13,8 @@ export function activarSelector(selector, titulo, cambiarPaso) {
     return boton;
   });
   numeros.replaceChildren(...botones);
+  selector.style.setProperty('--cantidad', botones.length);
+  selector.style.setProperty('--cantidad-fr', `${botones.length}fr`);
 
   let actual;
   function seleccionar(indice) {
