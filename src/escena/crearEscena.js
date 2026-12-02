@@ -125,7 +125,7 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
     gota.visible = false;
     const muestras = pasos.map(({ estado: modelo, nombres }) => {
       actualizarPiezas(modelo, false);
-      contenido.animarBacterias(modelo, ahora);
+      contenido.animarBacterias(modelo, 0);
       escena.updateMatrixWorld(true);
       return preparar(contornos(modelo), nombres);
     });
