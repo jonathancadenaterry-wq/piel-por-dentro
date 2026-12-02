@@ -1,7 +1,9 @@
-import { Color, Group, MathUtils, Vector3 } from 'three';
+import { Color, ExtrudeGeometry, Group, MathUtils, Mesh, Shape, Vector3 } from 'three';
 import { arcilla, mallaParametrica } from './formas.js';
 import { alturaVasosInferior, alturaVasosSuperior } from './redesDermis.js';
-import { texturaCelulas } from './texturaCelulas.js';
+import {
+  columnasPapilas, filasPapilas, nivelBasal, nivelEspinoso, nivelGranuloso, texturaCelulas, texturaPapilas,
+} from './texturaCelulas.js';
 import { texturaBrillo, texturaDermis, texturaSuperficie } from './texturasPiel.js';
 import {
   alturaPiel, centroPoroZ, alturaGrieta, desplazarFoliculo, ejeFoliculo, ejeVecino,
@@ -13,6 +15,12 @@ const ancho = anchoPiel;
 const fondo = fondoPiel;
 const redondeo = 0.23;
 export const basePiel = -1.53;
+export const fondoBase = basePiel - 0.24;
+const columnasTapa = 152;
+const filasTapa = 44;
+const columnaEscalon = 134;
+const filaMedia = 29;
+const filaBaja = 35;
 
 function concentrar(muestra, minimo, maximo, centro, radio) {
   if (muestra < 0.34) return MathUtils.lerp(minimo, centro - radio, muestra / 0.34);
@@ -26,6 +34,14 @@ function columnaFrontal(u, y) {
   return concentrar((u - 0.36) / 0.64, division, ancho,
     ejeFoliculo(y), Math.max(perfilFoliculo(y).radio, 0.21) + 0.13);
 }
+
+function filaSuperior(v) {
+  return concentrar(1 - v, -fondo, fondo, centroPoroZ - 0.11, 0.37);
+}
+
+const inicioEscalon = columnaFrontal(columnaEscalon / columnasTapa, alturaPiel);
+const inicioMedio = filaSuperior(filaMedia / filasTapa);
+const inicioBajo = filaSuperior(filaBaja / filasTapa);
 
 function redondear(x, z) {
   const centroX = MathUtils.clamp(x, -ancho + redondeo, ancho - redondeo);
@@ -49,7 +65,14 @@ export function unionEpidermis(x, z) {
   const fase = x * 12.4 + z * 8.4 + Math.sin(x * 4.1 + z) * 0.39;
   const crestas = 0.110 * Math.sin(fase) + 0.034 * Math.cos(fase * 2);
   const amplitud = 0.33 + 0.67 * MathUtils.smoothstep(Math.abs(x - ejeFoliculo(0.96)), 0.16, 0.65);
-  return 0.96 + amplitud * crestas + 0.022 * Math.sin(x * 3.3 - z * 4.3);
+  const ondas = 0.95 + amplitud * crestas + 0.022 * Math.sin(x * 3.3 - z * 4.3);
+  const u = (x - inicioEscalon) / (ancho - inicioEscalon);
+  const v = (inicioBajo - z) / (inicioBajo + fondo);
+  const papila = (0.5 - 0.5 * Math.cos(u * columnasPapilas * 2 * Math.PI))
+    * (0.5 - 0.5 * Math.cos(v * filasPapilas * 2 * Math.PI));
+  const repisa = MathUtils.smoothstep(x, inicioEscalon - 0.12, inicioEscalon)
+    * (1 - MathUtils.smoothstep(z, inicioBajo, inicioBajo + 0.15));
+  return MathUtils.lerp(ondas, 0.88 + 0.155 * papila ** 0.82, repisa);
 }
 
 function unionGrasa(x, z) {
@@ -59,14 +82,16 @@ function unionGrasa(x, z) {
 const capas = [
   { nombre: 'hipodermis', color: 0xd3a545, inferior: () => basePiel, superior: unionGrasa, filas: 9 },
   { nombre: 'dermis', color: 0xd8c1a7, inferior: unionGrasa, superior: unionEpidermis, filas: 48 },
-  { nombre: 'epidermis', color: 0xc88a75, inferior: unionEpidermis, superior: superficie, filas: 20 },
+  { nombre: 'epidermis', inferior: unionEpidermis, superior: superficie, filas: 22 },
 ];
 
 const deformaciones = ['dilatacion', 'inflamacion', 'puntoNegro'];
 const deformacionesTapa = ['cerrado', 'inflamacion', 'puntoNegro'];
-const colorBasal = new Color(0xab6559);
-const colorIntermedio = new Color(0xd9a18a);
-const colorCorneo = new Color(0xecc2a4);
+const deformacionesFrente = [...deformaciones, 'cerrado'];
+const colorBasal = new Color(0x8b7670);
+const colorEspinoso = new Color(0x9ebeb9);
+const colorGranuloso = new Color(0xf7dcb6);
+const colorCorneo = new Color(0xd39a7c);
 const colorPapilas = new Color(0xe7c9ad);
 const colorVainaExterior = new Color(0xb99b7f);
 const colorVainaClara = new Color(0xeecdb1);
@@ -75,7 +100,7 @@ const colorFondoVaina = new Color(0xc0a185);
 const colorPoro = new Color(0x996c55);
 const colorInflamado = new Color(0xc93a33);
 const colorGrieta = new Color(0x793b37);
-const colorComedon = new Color(0xf3c8ac);
+const colorComedon = new Color(0xfbf2d6);
 const colorPus = new Color(0xffe6ab);
 const colorPuntoBlanco = new Color(0xfff4df);
 
@@ -103,10 +128,11 @@ function deformarCorte(punto, forma) {
 function relieveSuperficie(punto, forma, dx, dz) {
   const inflamado = forma === 'inflamacion';
   if (!inflamado && forma !== 'cerrado') return punto;
-  const radio = Math.hypot(dx / (inflamado ? 0.87 : 0.53), (dz + 0.16) / (inflamado ? 0.48 : 0.34));
+  const radio = Math.hypot(dx / (inflamado ? 0.87 : 0.42), (dz + 0.16) / (inflamado ? 0.48 : 0.29));
   const relieve = 1 - MathUtils.smoothstep(radio, 0, 1);
-  punto.y += (inflamado ? 0.43 : 0.184) * relieve;
-  const halo = inflamado ? 0.93 * (1 - MathUtils.smoothstep(radio, 0.30, 1)) : relieve * 0.67;
+  punto.y += (inflamado ? 0.43 : 0.37) * relieve;
+  const halo = inflamado ? 0.93 * (1 - MathUtils.smoothstep(radio, 0.30, 1))
+    : 1 - MathUtils.smoothstep(radio, 0.55, 0.96);
   punto.color.lerp(inflamado ? colorInflamado : colorComedon, halo);
   const centro = Math.hypot(dx / (inflamado ? 0.27 : 0.148), (dz + 0.16) / (inflamado ? 0.155 : 0.109));
   punto.color.lerp(inflamado ? colorPus : colorPuntoBlanco,
@@ -117,6 +143,38 @@ function relieveSuperficie(punto, forma, dx, dz) {
 function perfilDePoro(x, z, xPoro, zPoro, radio) {
   const distancia = Math.hypot(x - xPoro, (z - zPoro) * 1.12);
   return 1 - MathUtils.smoothstep(distancia, radio * 0.15, radio);
+}
+
+const xPoro = ejeFoliculo(alturaPiel);
+function bocaFrontal(x) {
+  const distancia = Math.abs(x - xPoro);
+  return (fondo - centroPoroZ - 0.012) * (1 - MathUtils.smoothstep(distancia, 0.085, 0.207));
+}
+
+function colorEpidermis(v, color) {
+  return color.copy(colorBasal)
+    .lerp(colorEspinoso, MathUtils.smoothstep(v, nivelBasal - 0.022, nivelBasal + 0.022))
+    .lerp(colorGranuloso, MathUtils.smoothstep(v, nivelEspinoso - 0.022, nivelEspinoso + 0.022))
+    .lerp(colorCorneo, MathUtils.smoothstep(v, nivelGranuloso - 0.022, nivelGranuloso + 0.022));
+}
+
+function alturaEpidermis(x, z, v) {
+  return MathUtils.lerp(unionEpidermis(x, z), superficie(x, z), v);
+}
+
+function crearBase() {
+  const x = ancho + 0.13;
+  const z = fondo + 0.14;
+  const forma = new Shape();
+  forma.moveTo(-x, -z).lineTo(x, -z).lineTo(x, z).lineTo(-x, z).closePath();
+  const geometria = new ExtrudeGeometry(forma, {
+    depth: 0.134, bevelSize: 0.063, bevelThickness: 0.053, bevelSegments: 2, steps: 1,
+  });
+  geometria.rotateX(-Math.PI / 2);
+  geometria.translate(0, fondoBase + 0.053, 0);
+  const base = new Mesh(geometria, arcilla(0xfdfdf8, { roughness: 0.86, sheen: 0 }));
+  base.receiveShadow = true;
+  return base;
 }
 
 function agregarMorfos(pieza, crearMalla, formas = deformaciones) {
@@ -210,7 +268,7 @@ function puntosDelBorde(pieza, columnas, filas) {
 
 export function crearBloque() {
   const bloque = new Group();
-  const anclajes = { vasos: [] };
+  const anclajes = { vasos: [], cornea: [], granulosa: [], espinosa: [], basal: [], papilas: [] };
   const piezasDeformables = [];
   const bordeExterior = [];
   const materialGrasa = arcilla(0xffffff, { vertexColors: true, roughness: 0.69, sheen: 0.04 });
@@ -221,12 +279,41 @@ export function crearBloque() {
     (u) => [MathUtils.lerp(ancho, -ancho, u), -fondo],
     (u) => [-ancho, MathUtils.lerp(-fondo, fondo, u)],
   ];
+  const franjas = [
+    ['basal', nivelBasal * 0.52],
+    ['espinosa', (nivelBasal + nivelEspinoso) / 2],
+    ['granulosa', (nivelEspinoso + nivelGranuloso) / 2],
+    ['cornea', (nivelGranuloso + 1) / 2],
+  ];
+
+  function anclarFranjas(pieza, columnas, filas, desde, hasta,
+    laterales = [0.18, 0.39, 0.64, 0.85, 0.10, 0.96], enEscalon = false) {
+    for (const [nombre, v] of franjas) {
+      if (v < desde || v > hasta) continue;
+      const fila = Math.round((v - desde) / (hasta - desde) * filas) * (columnas + 1);
+      const muestras = laterales.map((u) => muestraVertice(pieza, fila + Math.round(u * columnas)));
+      if (enEscalon) anclajes[nombre].unshift(...muestras);
+      else anclajes[nombre].push(...muestras);
+    }
+  }
 
   for (const [indice, capa] of capas.entries()) {
     const muestrasPorCara = [];
     const colorCapa = new Color(capa.color);
-
-    for (const [cara, posicion] of caras.entries()) {
+    const tramos = [
+      { cara: 0, columnas: columnasTapa, limite: 1 },
+      ...(indice === 2 ? [
+        { cara: 1, columnas: filaMedia, primerIndice: 0, limite: 1 },
+        { cara: 1, columnas: filaBaja - filaMedia, primerIndice: filaMedia, limite: nivelEspinoso },
+        { cara: 2, columnas: columnaEscalon, primerIndice: columnasTapa - columnaEscalon, limite: 1 },
+      ] : [
+        { cara: 1, columnas: filasTapa, primerIndice: 0, limite: 1 },
+        { cara: 2, columnas: columnasTapa, primerIndice: 0, limite: 1 },
+      ]),
+      { cara: 3, columnas: 64, limite: 1 },
+    ];
+    for (const { cara, columnas, primerIndice = 0, limite } of tramos) {
+      const posicion = caras[cara];
       const frente = cara === 0;
       const horizontal = cara % 2 === 0;
       const largo = 2 * (horizontal ? ancho : fondo);
@@ -236,22 +323,27 @@ export function crearBloque() {
           vertexColors: true, roughness: 0.72, sheen: 0,
           map: texturaDermis(largo, cara, alturaDe(unionEpidermis), alturaDe(unionGrasa)),
         });
-      const columnas = frente ? 152 : 64;
       const filas = frente ? capa.filas : indice === 2 ? 20 : 10;
       const crearCara = (forma) => mallaParametrica(columnas, filas, (u, v) => {
         const yGuia = MathUtils.lerp(capa.inferior(0, fondo), capa.superior(0, fondo), v);
-        const [x, z] = redondear(...(frente
-          ? [columnaFrontal(u, MathUtils.lerp(yGuia, alturaPiel, MathUtils.smoothstep(yGuia, 1.26, 1.33))), fondo]
-          : posicion(u)));
-        const y = MathUtils.lerp(capa.inferior(x, z), capa.superior(x, z), v);
+        let plano = posicion(u);
+        if (frente) plano = [columnaFrontal(u,
+          MathUtils.lerp(yGuia, alturaPiel, MathUtils.smoothstep(yGuia, 1.18, 1.31))), fondo];
+        if (cara === 1) plano = [ancho, filaSuperior((primerIndice + u * columnas) / filasTapa)];
+        if (cara === 2) plano = [columnaFrontal(1 - (primerIndice + u * columnas) / columnasTapa, alturaPiel), -fondo];
+        const [x, z] = redondear(...plano);
+        const vEpidermis = v * limite;
+        const formaCerrada = forma === 'cerrado' || forma === 'inflamacion';
+        const profundidadBoca = frente && indice === 2 && !formaCerrada ? bocaFrontal(x) : 0;
+        const zBoca = z - profundidadBoca;
+        const yBoca = superficie(x, zBoca) - (profundidadBoca > 0
+          ? 0.10 * perfilDePoro(x, zBoca, xPoro, centroPoroZ, radioPoro) : 0);
+        const y = indice === 2
+          ? MathUtils.lerp(unionEpidermis(x, z), yBoca, vEpidermis)
+          : MathUtils.lerp(capa.inferior(x, z), capa.superior(x, z), v);
         const estrecho = 1 - 0.021 * (1 - MathUtils.smoothstep(y, basePiel, basePiel + 0.15));
         const color = colorCapa.clone();
-        if (indice === 2) {
-          color.copy(colorBasal)
-            .lerp(colorCapa, MathUtils.smoothstep(v, 0.09, 0.25))
-            .lerp(colorIntermedio, MathUtils.smoothstep(v, 0.44, 0.63))
-            .lerp(colorCorneo, MathUtils.smoothstep(v, 0.75, 0.88));
-        }
+        if (indice === 2) colorEpidermis(vEpidermis, color);
         if (indice === 1) color.lerp(colorPapilas, MathUtils.smoothstep(v, 0.69, 1) * 0.6);
         let relieve = 0;
         if (frente && indice !== 0) {
@@ -273,29 +365,35 @@ export function crearBloque() {
               .lerp(colorFondoVaina, (1 - MathUtils.smoothstep(lateral, 0.12, 0.39)) * presencia * 0.69);
           }
         }
-        const uTextura = frente ? (x + ancho) / (2 * ancho) : u;
-        const vTextura = indice === 2 ? 0.11 + v * 0.43 + v ** 3 * 0.42 : (y + 0.84) / 2.02;
+        const uTextura = frente ? (plano[0] + ancho) / (2 * ancho)
+          : cara === 1 ? (fondo - plano[1]) / (2 * fondo)
+            : cara === 2 ? (ancho - plano[0]) / (2 * ancho) : u;
+        const vTextura = indice === 2 ? vEpidermis : (y + 0.84) / 2.02;
+        if (profundidadBoca) {
+          relieve = MathUtils.lerp(relieve, -profundidadBoca, MathUtils.smoothstep(v, 0.67, 1));
+          color.lerp(colorPoro, MathUtils.smoothstep(v, 0.66, 1) * (profundidadBoca / 0.298) * 0.7);
+        }
         const punto = {
           x: x * estrecho,
           y,
           z: z * estrecho + relieve,
           color,
-          textura: [indice === 2 && !horizontal ? u * 0.38 : uTextura, vTextura],
+          textura: [indice === 2 && !horizontal ? uTextura * 0.38 : uTextura, vTextura],
         };
-        if (frente && indice === 2 && forma === 'inflamacion') {
+        if (frente && indice === 2 && (forma === 'inflamacion' || formaCerrada)) {
           // La última fila del corte acompaña exactamente al domo de la tapa.
-          const deformado = relieveSuperficie({ y, color: color.clone() }, forma,
-            x - ejeFoliculo(alturaPiel), z - centroPoroZ);
+          const deformado = relieveSuperficie({ y, color: color.clone() }, forma, x - xPoro, z - centroPoroZ);
           punto.y += (deformado.y - y) * MathUtils.smoothstep(v, 0.72, 1);
+          punto.color.lerp(deformado.color, MathUtils.smoothstep(v, 0.82, 1));
         }
         return forma ? deformarCorte(punto, forma) : punto;
       }, material);
       const pieza = crearCara();
-      if (indice === 0) {
+      if (indice === 0 || indice === 2) {
         bordeExterior.push(...puntosDelBorde(pieza, columnas, filas));
       }
       if (frente && indice !== 0) {
-        agregarMorfos(pieza, crearCara);
+        agregarMorfos(pieza, crearCara, indice === 2 ? deformacionesFrente : deformaciones);
         piezasDeformables.push(pieza);
       }
       if (frente) {
@@ -303,12 +401,14 @@ export function crearBloque() {
           anclajes.foliculo = muestrasDelFoliculo(pieza, columnas, filas);
         }
         if (indice === 2) {
+          anclarFranjas(pieza, columnas, filas, 0, 1, [0.93, 0.98, 0.88, 0.91, 0.96, 0.95, 0.89]);
           // El borde de la boca también se ve desde el corte frontal.
           anclajes.poro = [1.38, 1.35, 1.32, 1.29].flatMap((y) =>
             [0, -0.06, 0.06, -0.12, 0.12].map((dx) =>
               anclarVertice(pieza, ejeFoliculo(y) + dx, y, fondo)));
         }
       }
+      if (indice === 2 && cara === 1) anclarFranjas(pieza, columnas, filas, 0, limite);
       if (indice === 1 && !horizontal) {
         // Las redes pintadas también dan puntos de anclaje en las caras laterales.
         for (const u of [0.27, 0.72, 0.13, 0.87, 0.49]) {
@@ -332,6 +432,7 @@ export function crearBloque() {
   }
 
   let tapaSuperior;
+  const parteAlta = (u, v) => redondear(columnaFrontal(u, alturaPiel), filaSuperior(v));
   for (const arriba of [true, false]) {
     const centroPoroX = ejeFoliculo(alturaPiel);
     const material = arriba
@@ -343,13 +444,14 @@ export function crearBloque() {
       })
       : arcilla(0xd3a545);
     const colorTapa = new Color(0xd39a7c);
-    const columnas = arriba ? 152 : 48;
-    const filas = arriba ? 44 : 8;
+    const columnas = arriba ? columnasTapa : 48;
+    const filas = arriba ? filasTapa : 8;
     const crearTapa = (forma) => mallaParametrica(columnas, filas, (u, v) => {
-      const xPlano = arriba ? columnaFrontal(u, alturaPiel) : MathUtils.lerp(-ancho, ancho, u);
-      const zPlano = arriba ? concentrar(1 - v, -fondo, fondo, centroPoroZ - 0.11, 0.37) : MathUtils.lerp(fondo, -fondo, v);
-      const [x, z] = redondear(xPlano, zPlano);
-      const embudo = arriba && forma !== 'cerrado' && forma !== 'inflamacion'
+      const abierta = arriba && forma !== 'cerrado' && forma !== 'inflamacion';
+      const [x, zOriginal] = arriba ? parteAlta(u, v)
+        : redondear(MathUtils.lerp(-ancho, ancho, u), MathUtils.lerp(fondo, -fondo, v));
+      const z = abierta ? zOriginal - bocaFrontal(x) * MathUtils.smoothstep(zOriginal, 0.45, fondo) : zOriginal;
+      const embudo = abierta
         ? perfilDePoro(x, z, centroPoroX, centroPoroZ, radioPoro) : 0;
       const embudoVecino = arriba ? perfilDePoro(x, z, poroVecino.x, poroVecino.z,
         poroVecino.radio * (forma === 'puntoNegro' ? 1.54 : 0.77)) : 0;
@@ -363,19 +465,29 @@ export function crearBloque() {
       return arriba ? relieveSuperficie(punto, forma, x - centroPoroX, z - centroPoroZ) : punto;
     }, material, !arriba);
     const tapa = crearTapa();
-    if (arriba) bordeExterior.push(...puntosDelBorde(tapa, columnas, filas));
     if (arriba) {
+      const indices = tapa.geometry.index.array;
+      const visibles = [];
+      for (let fila = 0; fila < filas; fila++) {
+        for (let columna = 0; columna < columnas; columna++) {
+          if (fila >= filaMedia && columna >= columnaEscalon) continue;
+          const inicio = (fila * columnas + columna) * 6;
+          for (let i = inicio; i < inicio + 6; i++) visibles.push(indices[i]);
+        }
+      }
+      tapa.geometry.setIndex(visibles);
       agregarMorfos(tapa, crearTapa, deformacionesTapa);
       tapaSuperior = tapa;
       piezasDeformables.push(tapa);
       const x = ejeFoliculo(alturaPiel);
       const z = centroPoroZ;
-      const borde = [[-0.14, 0.15], [0.14, 0.15], [0, 0.19], [-0.18, 0], [0.18, 0], [0, -0.17]];
+      const borde = [[-0.084, 0.023], [0.086, 0.026], [0, -0.084], [-0.112, -0.05], [0.114, -0.045]];
       anclajes.poro.unshift(...borde.map(([dx, dz]) =>
         anclarVertice(tapa, x + dx, superficie(x + dx, z + dz), z + dz)));
       const alto = (dx, dz) => anclarVertice(tapa, x + dx, superficie(x + dx, z + dz), z + dz);
-      anclajes.espinilla = [[0.12, -0.19], [-0.12, -0.16], [0.07, -0.24], [0, -0.25]].map(([dx, dz]) => alto(dx, dz));
-      anclajes.inflamacion = [[0.34, -0.30], [0.30, 0.04], [-0.36, -0.23], [-0.30, -0.02]]
+      anclajes.espinilla = [[0.02, -0.15], [0.12, -0.17], [-0.13, -0.14], [0.09, -0.27], [0, -0.28]]
+        .map(([dx, dz]) => alto(dx, dz));
+      anclajes.inflamacion = [[0.34, -0.30], [0.30, 0.04], [-0.36, -0.23], [-0.30, -0.02], [0.60, -0.16]]
         .map(([dx, dz]) => alto(dx, dz));
     }
     tapa.castShadow = true;
@@ -383,16 +495,82 @@ export function crearBloque() {
     bloque.add(tapa);
   }
 
+  function incorporarEscalon(pieza, columnas, filas) {
+    bordeExterior.push(...puntosDelBorde(pieza, columnas, filas));
+    pieza.castShadow = pieza.receiveShadow = true;
+    bloque.add(pieza);
+  }
+
+  const columnasEscalon = columnasTapa - columnaEscalon;
+  const niveles = [
+    { inicio: filaMedia, fin: filaBaja, cota: nivelEspinoso,
+      material: arcilla(0x9ebeb9, { map: texturaCelulas(true) }) },
+    { inicio: filaBaja, fin: filasTapa, cota: 0,
+      material: arcilla(0xfff7ee, { map: texturaPapilas(), roughness: 0.80, sheen: 0 }) },
+  ];
+  for (const { inicio, fin, cota, material } of niveles) {
+    const alFondo = fin === filasTapa;
+    // Se subdivide el piso bajo para que las papilas tengan relieve redondeado.
+    const columnas = columnasEscalon * (alFondo ? 2 : 1);
+    const filas = (fin - inicio) * (alFondo ? 3 : 1);
+    const piso = mallaParametrica(columnas, filas, (u, v) => {
+      const [x, z] = parteAlta((columnaEscalon + columnasEscalon * u) / columnasTapa, (inicio + (fin - inicio) * v) / filasTapa);
+      return {
+        x, y: alturaEpidermis(x, z, cota), z,
+        textura: [(x - inicioEscalon) / (ancho - inicioEscalon), alFondo ? (z + fondo) / (inicioBajo + fondo) : 1 - v],
+      };
+    }, material);
+    incorporarEscalon(piso, columnas, filas);
+    if (alFondo) {
+      for (const u of [0.875, 0.625, 0.375, 0.125, 0.74, 0.93]) {
+        for (const v of [5 / 6, 1 / 2, 1 / 6, 0.95, 0.34, 0.68]) {
+          anclajes.papilas.push(muestraVertice(piso, Math.round(v * filas) * (columnas + 1) + Math.round(u * columnas)));
+        }
+      }
+    } else {
+      for (const u of [0.9, 0.61, 0.36, 0.14]) {
+        for (const v of [0.72, 0.46, 0.22]) {
+          anclajes.espinosa.unshift(muestraVertice(piso, Math.round(v * filas) * (columnas + 1) + Math.round(u * columnas)));
+        }
+      }
+    }
+
+    const pared = (segmentos, desde, hasta, plano, invertida) => {
+      const filasPared = 20;
+      const pieza = mallaParametrica(segmentos, filasPared, (u, v) => {
+        const [x, z] = plano(u);
+        const franja = MathUtils.lerp(desde, hasta, v);
+        return {
+          x, y: alturaEpidermis(x, z, franja), z,
+          color: colorEpidermis(franja, new Color()), textura: [u * 0.30, franja],
+        };
+      }, materialEpidermis, invertida);
+      incorporarEscalon(pieza, segmentos, filasPared);
+      anclarFranjas(pieza, segmentos, filasPared, desde, hasta, undefined, true);
+    };
+    // Una cara mira hacia atrás y la otra hacia el extremo derecho.
+    pared(columnas, cota, alFondo ? nivelEspinoso : 1,
+      (u) => parteAlta((columnaEscalon + columnasEscalon * u) / columnasTapa, inicio / filasTapa), true);
+    pared(filas, cota, 1,
+      (u) => parteAlta(columnaEscalon / columnasTapa, (fin - (fin - inicio) * u) / filasTapa), true);
+  }
+
+  const base = crearBase();
+  bloque.add(base);
+  const bordeBase = [];
+  const verticesBase = base.geometry.attributes.position;
+  for (let i = 0; i < verticesBase.count; i++) bordeBase.push(new Vector3().fromBufferAttribute(verticesBase, i));
+
   function actualizarBloque(estado, actualizarMaterial) {
     for (const pieza of piezasDeformables) {
       for (const [forma, indice] of Object.entries(pieza.morphTargetDictionary)) {
         pieza.morphTargetInfluences[indice] = estado[forma];
       }
+      const indiceCerrado = pieza.morphTargetDictionary.cerrado;
+      if (indiceCerrado !== undefined) {
+        pieza.morphTargetInfluences[indiceCerrado] = Math.max(0, estado.cerrado - estado.inflamacion);
+      }
     }
-    const pesos = tapaSuperior.morphTargetInfluences;
-    const indices = tapaSuperior.morphTargetDictionary;
-    // El domo inflamado sustituye al bulto del comedón cerrado.
-    pesos[indices.cerrado] = Math.max(0, estado.cerrado - estado.inflamacion);
     if (!actualizarMaterial) return;
     const material = tapaSuperior.material;
     if (Boolean(material.clearcoat) !== Boolean(estado.brillo)) material.needsUpdate = true;
@@ -419,7 +597,7 @@ export function crearBloque() {
         abertura.push(new Vector3(desplazarFoliculo(x, y, estado), y, fondo));
       }
     }
-    return { exterior: [bordeExterior, relieve], abertura };
+    return { exterior: [bordeExterior, bordeBase, relieve], abertura };
   }
 
   return { bloque, actualizarBloque, anclajes, contornos };

@@ -63,6 +63,11 @@ body {
 }
 
 @media (orientation: portrait) and (max-width: 480px) {
+  .etiqueta-texto {
+    padding: 3px 7px;
+    font-size: .71875rem;
+  }
+
   .etiqueta-musculo {
     max-width: 128px;
     padding-inline: 5px;

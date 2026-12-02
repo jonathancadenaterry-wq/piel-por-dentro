@@ -15,7 +15,10 @@ const poblado = {
 };
 
 export const pasos = [
-  { nombre: 'PIEL SANA', estado: sano, nombres: [] },
+  {
+    nombre: 'PIEL SANA', estado: sano,
+    nombres: ['cornea', 'granulosa', 'espinosa', 'basal', 'papilas'],
+  },
   {
     nombre: 'SEBO Y CÉLULAS MUERTAS', estado: obstruido,
     nombres: ['sebo', 'escamas', 'puntoNegro'],

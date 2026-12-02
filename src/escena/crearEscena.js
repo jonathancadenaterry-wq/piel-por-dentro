@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { basePiel, crearBloque } from '../piezas/bloque.js';
+import { fondoBase, crearBloque } from '../piezas/bloque.js';
 import { crearContenidoFoliculo } from '../piezas/contenidoFoliculo.js';
 import { crearFoliculo } from '../piezas/foliculo.js';
 import { crearTejido } from '../piezas/tejido.js';
@@ -28,7 +28,7 @@ function crearSombraDeContacto() {
   });
   const sombra = new Mesh(new PlaneGeometry(8.8, 4.8), material);
   sombra.rotation.x = -Math.PI / 2;
-  sombra.position.set(0.33, basePiel - 0.075, -0.18);
+  sombra.position.set(0.33, fondoBase - 0.035, -0.18);
   return sombra;
 }
 
@@ -71,7 +71,7 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
   const anclajes = {
     ...anclajesBloque, ...anclajesTejido, ...foliculo.anclajes, ...contenido.anclajes,
     hipodermis: [...anclajesTejido.hipodermis.slice(0, 2), ...anclajesBloque.hipodermis, ...anclajesTejido.hipodermis.slice(2)],
-    vasos: [...anclajesBloque.vasos, ...anclajesTejido.vasos],
+    vasos: [...anclajesTejido.vasos.slice(0, 6), ...anclajesBloque.vasos, ...anclajesTejido.vasos.slice(6)],
   };
   zonaToque.updateMatrixWorld();
   escena.add(bloque, tejido, foliculo.grupo, contenido.grupo);
@@ -88,6 +88,7 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
   controles.dampingFactor = 0.13;
   controles.rotateSpeed = 0.66;
   controles.zoomSpeed = 0.79;
+  controles.zoomToCursor = true;
   controles.minPolarAngle = 0.86;
   controles.maxPolarAngle = 1.52;
   controles.minAzimuthAngle = -0.84;
@@ -127,7 +128,7 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
       actualizarPiezas(modelo, false);
       contenido.animarBacterias(modelo, 0);
       escena.updateMatrixWorld(true);
-      return preparar(contornos(modelo), nombres);
+      return preparar(contornos(modelo), nombres, modelo);
     });
     actualizarPiezas();
     contenido.animarBacterias(estado, ahora);
@@ -255,7 +256,7 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
     const anterior = encuadres && encuadreActual();
     const vertical = aspecto < 1;
     const distanciaPorAltura = alto <= 540 && !vertical ? 13.3 : 11.1;
-    const distanciaPorAncho = (vertical ? 11.58 : 12.15) / aspecto;
+    const distanciaPorAncho = (vertical ? 12.05 : 12.15) / aspecto;
     // En vertical queda aire sobre la lesión para los nombres y el título.
     encuadres = [
       { objetivo: new Vector3(0, vertical ? 0.32 : -0.28, 0),

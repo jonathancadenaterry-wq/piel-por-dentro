@@ -85,7 +85,8 @@ export function crearContenidoFoliculo(materialSebo, arteria) {
   const punto = new Vector3();
 
   const tapon = crearTapon();
-  const sebo = mallaParametrica(18, 22, (u, v) => {
+  const columnasSebo = 18;
+  const sebo = mallaParametrica(columnasSebo, 22, (u, v) => {
     const a = u * Math.PI * 2;
     const y = MathUtils.lerp(0.24, 1.37, v);
     const radio = perfilFoliculo(y).radio * Math.sin(Math.PI * v) ** 0.48;
@@ -96,14 +97,15 @@ export function crearContenidoFoliculo(materialSebo, arteria) {
       z: 0.139 * Math.sin(Math.PI * v) ** 0.72 * Math.cos(a) * onda,
     };
   }, materialSebo);
-  sebo.position.set(0, 0.85, 0.986);
+  sebo.position.set(0, 0.85, 1.017);
   const gota = elipsoide(materialSebo, [
     xPoro, superficie(xPoro, centroPoroZ) - 0.039, centroPoroZ,
   ], [1, 1, 1], esfera);
   const cuello = elipsoide(arcilla(0xf6d89e), [xPoro, 1.254, 1.065], [1, 1, 1], esfera);
 
-  const materialPus = arcilla(0xf5c86f, { roughness: 0.36, clearcoat: 0.76, clearcoatRoughness: 0.23 });
-  const pus = mallaParametrica(30, 18, (u, v) => {
+  const materialPus = arcilla(0xfcca46, { roughness: 0.28, clearcoat: 0.84, clearcoatRoughness: 0.20 });
+  const columnasPus = 30;
+  const pus = mallaParametrica(columnasPus, 18, (u, v) => {
     const a = u * Math.PI * 2;
     const onda = 1 + 0.058 * v * Math.cos(a * 4 + 0.24) + 0.044 * v * Math.sin(a * 7);
     const dy = 0.365 * v * Math.sin(a) * onda;
@@ -296,7 +298,11 @@ export function crearContenidoFoliculo(materialSebo, arteria) {
   }
 
   const anclajes = {
-    sebo: [anclar(gota, 0, 0.72, 0.36), anclar(sebo, 0.08, 0.24, 0.145)],
+    sebo: [9, 8, 7, 10, 6, 11].flatMap((fila) => [0, 1, 17, 2, 16, 3, 15].map((columna) => ({
+      pieza: sebo, punto: (destino) => sebo.localToWorld(destino.fromBufferAttribute(
+        sebo.geometry.attributes.position, fila * (columnasSebo + 1) + columna,
+      )),
+    }))),
     escamas: [3, 0, 5, 4, 7, 8, 11, 12, 15, 16, 18].map((i) => ({
       pieza: escamas, punto: (destino) => {
         escamas.getMatrixAt(i, muestra.matrix);
@@ -314,8 +320,11 @@ export function crearContenidoFoliculo(materialSebo, arteria) {
         pieza.geometry.attributes.position, Math.round(v * 18) * 2 + 1,
       )),
     }))).concat(fuga.slice(1).map(({ pieza }) => anclar(pieza, 0, 0.18, 0.6))),
-    pus: [anclar(pus, 0.10, 0.16, 0.046), anclar(pus, 0.20, 0.05, 0.053),
-      anclar(pus, -0.13, 0.17, 0.041), anclar(pus, -0.19, 0.09, 0.050)],
+    pus: [11, 7, 14].flatMap((fila) => [2, 7, 13, 18, 23, 27].map((columna) => ({
+      pieza: pus, punto: (destino) => pus.localToWorld(destino.fromBufferAttribute(
+        pus.geometry.attributes.position, fila * (columnasPus + 1) + columna,
+      )),
+    }))),
   };
   return { grupo, actualizarContenido, animarBacterias, anclajes };
 }

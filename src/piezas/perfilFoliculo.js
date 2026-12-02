@@ -8,19 +8,21 @@ export const radioPoro = 0.145;
 export const alturaGrieta = 0.51;
 
 export function ejeFoliculo(y) {
-  const nivel = MathUtils.clamp(y, fondoFoliculo, alturaPiel) - alturaPiel;
-  return 0.17 + 0.20 * nivel + 0.029 * Math.sin(nivel * 3.2);
+  return 0.17 + 0.19 * (y - alturaPiel);
+}
+
+export function ejeFoliculoZ(y) {
+  return centroPoroZ - 0.169 * (y - alturaPiel);
 }
 
 export function perfilFoliculo(y) {
   const base = MathUtils.clamp((y - fondoFoliculo) / 0.37, 0, 1);
   const redondeo = Math.sqrt(base * (2 - base));
-  const cuello = MathUtils.smoothstep(y, 0.55, 1.12);
+  const cuello = MathUtils.smoothstep(y, 0.26, 1.27);
   const borde = 1 - MathUtils.smoothstep(y, 1.27, 1.40);
-  const embudo = MathUtils.smoothstep(y, 1.06, 1.26);
   return {
-    radio: redondeo * (MathUtils.lerp(0.46, 0.232, cuello) + 0.102 * embudo) * borde,
-    profundidad: redondeo * MathUtils.lerp(0.375, 0.40, cuello) * borde,
+    radio: redondeo * MathUtils.lerp(0.174, 0.344, cuello) * borde,
+    profundidad: redondeo * MathUtils.lerp(0.295, 0.391, cuello) * borde,
   };
 }
 
@@ -28,7 +30,7 @@ export function ensancharFoliculo(x, y) {
   const distancia = x - ejeFoliculo(y);
   const { radio } = perfilFoliculo(y);
   const cuerpo = MathUtils.smoothstep(y, fondoFoliculo, 0.36) * (1 - MathUtils.smoothstep(y, 0.65, 1.30));
-  return 0.49 * MathUtils.smoothstep(x, -1.40, -1.17) * MathUtils.clamp(distancia / Math.max(radio, 0.16), -1, 1)
+  return 0.74 * MathUtils.smoothstep(x, -1.40, -1.17) * MathUtils.clamp(distancia / Math.max(radio, 0.14), -1, 1)
     * Math.exp(-((Math.max(0, Math.abs(distancia) - radio) / 0.61) ** 2)) * cuerpo;
 }
 
