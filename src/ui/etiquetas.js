@@ -39,21 +39,23 @@ const nombresEscalon = new Set(capasDelEscalon.map(([id]) => id));
 const ordenCapas = ['epidermis', 'dermis', 'hipodermis'];
 const margen = 4;
 const separacionPuntos = 12.05;
-const salidaAlternativa = 24;
+// El contorno se mide en filas y columnas de un píxel.
+const toleranciaBorde = 1.5;
 const huecos = Array.from({ length: 27 }, (_, i) => 8 * (i + 1));
 const separaciones = [8, 22, 36, 50, 64, 78, 92, 106, 120, 134, 148, 162];
 const muestrasPorPieza = {
   pelo: 9, poro: 5, epidermis: 10, dermis: 11, foliculo: 7, vasos: 10,
-  musculo: 7, nervios: 6, glandula: 6, sudoripara: 8, hipodermis: 11, corpusculos: 5,
-  cornea: 12, granulosa: 12, espinosa: 12, basal: 12, papilas: 10,
+  musculo: 7, nervios: 6, glandula: 8, sudoripara: 8, hipodermis: 11, corpusculos: 5,
+  cornea: 12, granulosa: 12, espinosa: 16, basal: 12, papilas: 12,
+  ruptura: 9,
 };
 const sentidos = [[true, false], [true, true], [false, false], [false, true]];
 const punto = new Vector3();
 const proyectado = new Vector3();
 
-function seCruzan(a, b) {
-  return a.x < b.x + b.ancho + margen && a.x + a.ancho + margen > b.x
-    && a.y < b.y + b.alto + margen && a.y + a.alto + margen > b.y;
+function seCruzan(a, b, separacion) {
+  return a.x < b.x + b.ancho + separacion && a.x + a.ancho + separacion > b.x
+    && a.y < b.y + b.alto + separacion && a.y + a.alto + separacion > b.y;
 }
 
 function segmento(x, y, x2, y2) {
@@ -101,21 +103,26 @@ function envolvente(puntos) {
   return [...mitad(ordenados), ...mitad(ordenados.reverse())];
 }
 
-function proyectarSilueta(grupos, camara, ancho, alto) {
-  const filas = contorno(alto);
-  const columnas = contorno(ancho);
-  for (const grupo of grupos) {
-    const borde = envolvente(grupo.map((punto) => {
-      proyectado.copy(punto).project(camara);
-      return { x: (proyectado.x + 1) * ancho / 2, y: (1 - proyectado.y) * alto / 2 };
-    }));
-    for (const [i, a] of borde.entries()) {
-      const b = borde[(i + 1) % borde.length];
-      insertarBorde(filas, a.y, b.y, a.x, b.x);
-      insertarBorde(columnas, a.x, b.x, a.y, b.y);
-    }
+function proyectarPuntos(puntos, camara, ancho, alto) {
+  return puntos.map((punto) => {
+    proyectado.copy(punto).project(camara);
+    return { x: (proyectado.x + 1) * ancho / 2, y: (1 - proyectado.y) * alto / 2 };
+  });
+}
+
+function añadirArista({ filas, columnas }, a, b) {
+  insertarBorde(filas, a.y, b.y, a.x, b.x);
+  insertarBorde(columnas, a.x, b.x, a.y, b.y);
+}
+
+function añadirBorde(silueta, borde) {
+  for (const [i, a] of borde.entries()) {
+    añadirArista(silueta, a, borde[(i + 1) % borde.length]);
   }
-  return { filas, columnas };
+}
+
+function siluetaVacia(ancho, alto) {
+  return { filas: contorno(alto), columnas: contorno(ancho) };
 }
 
 function pisaBloque(caja, { filas }) {
@@ -136,31 +143,35 @@ function longitudEnBloque(tramo, { filas, columnas }) {
   return Math.max(0, Math.min(inicio + largo, maximo[i]) - Math.max(inicio, minimo[i]));
 }
 
-function salidasDe(x, y, silueta, limite, tolerancia) {
+function salidasDe(x, y, tejido, silueta, limite) {
   const salidas = sentidos.flatMap(([vertical, positivo]) => {
-    const { minimo, maximo } = vertical ? silueta.columnas : silueta.filas;
+    const { minimo, maximo } = vertical ? tejido.columnas : tejido.filas;
     const normal = vertical ? y : x;
     const lateral = vertical ? x : y;
     const i = Math.round(lateral);
     const dentro = normal >= minimo[i] && normal <= maximo[i];
     const distancia = dentro ? (positivo ? maximo[i] - normal : normal - minimo[i]) : 0;
     const signo = positivo ? 1 : -1;
-    const borde = normal + signo * (distancia + 0.65);
+    const limites = vertical ? silueta.columnas : silueta.filas;
     const extremo = vertical ? (positivo ? limite.abajo : limite.arriba)
       : (positivo ? limite.derecha : limite.izquierda);
+    const bordeExterior = (positivo ? Math.max(normal, limites.maximo[i]) : Math.min(normal, limites.minimo[i])) + signo * 0.65;
+    // Si la base alcanza la interfaz, la línea puede doblar sobre ella al salir del tejido.
+    const sobreBase = (extremo - bordeExterior) * signo <= 0;
+    const bordeTejido = (positivo ? Math.max(normal, maximo[i]) : Math.min(normal, minimo[i])) + signo * 0.65;
+    const borde = sobreBase ? bordeTejido : bordeExterior;
     // Con un giro o un zoom fuerte, el borde más próximo puede quedar fuera del espacio visible.
-    return (extremo - borde) * signo > 0 ? [{ vertical, signo, distancia, normal, lateral, borde }] : [];
+    return (extremo - borde) * signo > 0 ? [{ vertical, signo, distancia, normal, lateral, borde, sobreBase }] : [];
   });
   const minima = Math.min(...salidas.map(({ distancia }) => distancia));
-  return salidas.filter(({ distancia }) => distancia <= minima + tolerancia);
+  return salidas.filter(({ distancia }) => distancia <= minima + toleranciaBorde);
 }
 
-function buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertura, interfaz,
-  opciones, cajas, { fija, reticula, tolerancia = 1.5 }) {
+function buscarPosiciones(etiqueta, ancla, preferencia, limite, tejido, silueta, abertura, interfaz,
+  opciones, cajas, { fija, reticula, separacion }) {
   const { id, ancho, alto } = etiqueta;
   const { x, y } = ancla;
-  const extra = nombresEscalon.has(id) ? 18 : id === 'musculo' && tolerancia > salidaAlternativa ? 22 : 0;
-  const salidas = salidasDe(x, y, silueta, limite, tolerancia + extra);
+  const salidas = salidasDe(x, y, tejido, silueta, limite);
   const visitadas = new Set();
   const excluirAbertura = nombresFijos.has(id) && (id === 'glandula' || !nombresEnfoque.has(id));
 
@@ -173,12 +184,12 @@ function buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertur
     let caja = cajas.get(casilla);
     if (caja === undefined) {
       caja = { x: cx, y: cy, ancho, alto };
-      if (interfaz.some((zona) => seCruzan(caja, zona)) || pisaBloque(caja, silueta)) caja = null;
+      if (interfaz.some((zona) => seCruzan(caja, zona, separacion)) || pisaBloque(caja, silueta)) caja = null;
       cajas.set(casilla, caja);
     }
     if (!caja) return;
 
-    for (const { vertical, signo, distancia, normal, lateral, borde } of salidas) {
+    for (const { vertical, signo, distancia, normal, lateral, borde, sobreBase } of salidas) {
       const punto = (n, l) => vertical ? [l, n] : [n, l];
       const minLateral = vertical ? cx : cy;
       const maxLateral = minLateral + (vertical ? ancho : alto);
@@ -195,7 +206,7 @@ function buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertur
       for (const codo of codos) {
         if ((codo - borde) * signo < 0) continue;
         const largo = Math.abs(codo - normal);
-        let costo = largo + 6 * distancia + Math.max(0, largo - distancia - 66) * 1.55 + preferencia * 3;
+        let costo = largo + 8 * distancia + Math.max(0, largo - distancia - 66) * 1.55 + preferencia * 3;
         if ((id === 'epidermis' || id === 'sudoripara') && cy > y + 20) costo += 95;
         if (id === 'dermis' && cy < y - alto) costo += 135;
         if (id === 'glandula' && cx + ancho / 2 < abertura.centroX) costo += 70;
@@ -203,20 +214,22 @@ function buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertur
         if (id === 'hipodermis' && cy < y - alto) costo += 140;
         // Se conservan rutas hacia zonas distintas para poder recolocar otros rótulos.
         const sentido = (vertical ? 2 : 1) * signo;
-        const zona = fija ? `${sentido},${lateral}` : reticula ? `${casilla},${sentido},${Math.round(lateral / 14)}`
+        const zona = fija ? `${sentido},${lateral}` : reticula
+          ? `${casilla},${sentido},${Math.round(lateral / 8)},${recto ? 'recto' : Math.round(codo / 9)}`
           : [Math.round(cx / 17), Math.round(cy / 15), vertical, Math.round(lateral / 13)].join(',');
         if (costo >= (opciones.get(zona)?.costo ?? Infinity)) continue;
         const primero = segmento(x, y, ...punto(codo, lateral));
-        if (longitudEnBloque(primero, silueta) > distancia + 1.5
+        if (longitudEnBloque(primero, tejido) > distancia + toleranciaBorde
           || (excluirAbertura && longitudEnBloque(primero, abertura) > 1.5)) continue;
         const tramos = [primero];
         if (!recto) {
           const segundo = segmento(...punto(codo, lateral), ...punto(codo, extremo));
-          if (longitudEnBloque(segundo, silueta) > 0) continue;
+          if (longitudEnBloque(segundo, sobreBase ? tejido : silueta) > 0) continue;
           tramos.push(segundo);
         }
-        if (tramos.some((tramo) => interfaz.some((otra) => seCruzan(tramo, otra)))) continue;
-        opciones.set(zona, { id, caja, tramos, costo, ancla, casilla, sentido, lateral, abertura: abertura.lesion });
+        if (tramos.some((tramo) => interfaz.some((otra) => seCruzan(tramo, otra, separacion)))) continue;
+        opciones.set(zona, { id, caja, tramos, costo, ancla, casilla, sentido, lateral, codo, separacion,
+          abertura: abertura.lesion });
       }
     }
   }
@@ -280,8 +293,9 @@ function relacion(a, b) {
     }
     return cruces >>> 0;
   }
-  if (seCruzan(a.caja, b.caja) || a.tramos.some((tramo) => seCruzan(tramo, b.caja))
-    || b.tramos.some((tramo) => seCruzan(tramo, a.caja))) return -1;
+  const separacion = Math.min(a.separacion ?? margen, b.separacion ?? margen);
+  if (seCruzan(a.caja, b.caja, separacion) || a.tramos.some((tramo) => seCruzan(tramo, b.caja, separacion))
+    || b.tramos.some((tramo) => seCruzan(tramo, a.caja, separacion))) return -1;
   const nivelA = ordenCapas.indexOf(a.id);
   const nivelB = ordenCapas.indexOf(b.id);
   if (nivelA >= 0 && nivelB >= 0 && (a.caja.y - b.caja.y) * Math.sign(nivelA - nivelB) < 16) return -1;
@@ -298,8 +312,8 @@ function relacion(a, b) {
       }
       const [h, v] = tramo.ancho ? [tramo, otro] : [otro, tramo];
       if (v.x < h.x - 0.8 || v.x > h.x + h.ancho + 0.8 || h.y < v.y - 0.8 || h.y > v.y + v.alto + 0.8) continue;
-      const { centroX, desdeY, hastaY, despejarIzquierda } = a.abertura;
-      const cerca = Math.abs(v.x - centroX) < 50 && h.y >= desdeY - 38 && h.y <= hastaY + 20;
+      const { centroX, izquierda, derecha, desdeY, hastaY, despejarIzquierda } = a.abertura;
+      const cerca = v.x >= izquierda && v.x <= derecha && h.y >= desdeY && h.y <= hastaY;
       if (separadas || cerca || (despejarIzquierda && v.x < centroX + 12)) return -1;
       cruces++;
     }
@@ -319,12 +333,6 @@ function excedeCruces(cruces) {
   return false;
 }
 
-function filtrarCompatibles(opcion, rotulos) {
-  return rotulos.map(({ id, opciones }) => ({
-    id, opciones: opciones.filter((otra) => !obstruye(opcion, otra)),
-  }));
-}
-
 function repartirOpciones(ordenadas) {
   const zonas = new Map();
   for (const opcion of ordenadas) {
@@ -333,47 +341,84 @@ function repartirOpciones(ordenadas) {
     const zona = `${Math.floor(x / 38)},${Math.floor(y / 28)},${ruta.sentido}`;
     if (!zonas.has(zona)) zonas.set(zona, []);
     const candidatas = zonas.get(zona);
-    if (candidatas.length < 3 && candidatas.every((otra) => {
+    if (candidatas.length < 4 && candidatas.every((otra) => {
       const alternativa = otra.porPaso?.find(Boolean) ?? otra;
-      return Math.abs(ruta.lateral - alternativa.lateral) > 7;
+      return Math.abs(ruta.lateral - alternativa.lateral) > 7 || Math.abs(ruta.codo - alternativa.codo) > 7;
     })) candidatas.push(opcion);
   }
   return [...new Set([...zonas.values()].flat().concat(ordenadas.slice(0, 55)))];
 }
 
-function acomodar(rotulos, maxIntentos = 150) {
+function acomodar(rotulos, maxIntentos = 150, admitirCruces = false) {
   const visibles = rotulos.filter(({ opciones }) => opciones.length)
     .map(({ id, opciones }) => ({ id, opciones: repartirOpciones(opciones) }));
   const colocados = new Map();
   let mejor = new Map();
   let intentos = maxIntentos;
+  const relaciones = new WeakMap();
+  // El coste de cada intento depende de cuántas rutas siguen disponibles.
+  let consultas = 220_000;
 
-  function probar(pendientes, todos) {
+  function probar(pendientes, todos, cruces = 0) {
     if (colocados.size > mejor.size) mejor = new Map(colocados);
     if (!pendientes.length || colocados.size + pendientes.length <= mejor.size || --intentos < 0) return;
     // Primero se reserva espacio para los rótulos con menos alternativas.
     pendientes.sort((a, b) => a.opciones.length - b.opciones.length);
     const [{ id, opciones }, ...resto] = pendientes;
-    for (const opcion of opciones) {
-      const compatibles = filtrarCompatibles(opcion, resto);
-      if (todos && compatibles.some(({ opciones }) => !opciones.length)) continue;
+    const alternativas = [];
+
+    function colocar(opcion, compatibles, nuevosCruces) {
       colocados.set(id, opcion);
-      probar(compatibles.filter(({ opciones }) => opciones.length), todos);
+      probar(compatibles, todos, nuevosCruces);
       colocados.delete(id);
-      if (mejor.size === visibles.length || intentos < 0) return;
+      return mejor.size === visibles.length || intentos < 0 || consultas <= 0;
     }
-    if (!todos) probar(resto, false);
+
+    for (const opcion of opciones) {
+      let nuevosCruces = cruces;
+      if (admitirCruces) {
+        for (const otra of colocados.values()) nuevosCruces += relacion(opcion, otra);
+        if (excedeCruces(nuevosCruces)) continue;
+      }
+      const pares = admitirCruces ? relaciones.get(opcion) ?? new WeakMap() : null;
+      if (pares) relaciones.set(opcion, pares);
+      const compatibles = resto.map(({ id, opciones }) => ({
+        id, opciones: opciones.filter((otra) => {
+          if (!pares) return !obstruye(opcion, otra);
+          if (consultas <= 0) return false;
+          if (!pares.has(otra)) {
+            pares.set(otra, relacion(opcion, otra));
+            consultas--;
+          }
+          const cambios = pares.get(otra);
+          return cambios >= 0 && !excedeCruces(nuevosCruces + cambios);
+        }),
+      }));
+      if (consultas <= 0) return;
+      if (todos && compatibles.some(({ opciones }) => !opciones.length)) continue;
+      const restantes = compatibles.filter(({ opciones }) => opciones.length);
+      if (admitirCruces) {
+        // Entre varias rutas libres, se prueban primero las que dejan más sitio para los demás.
+        const holgura = restantes.reduce((total, { opciones }) => total + Math.log(opciones.length), 0);
+        alternativas.push({ opcion, restantes, nuevosCruces, holgura });
+        if (alternativas.length === 12) break;
+      } else if (colocar(opcion, restantes, nuevosCruces)) return;
+    }
+    for (const { opcion, restantes, nuevosCruces } of alternativas.sort((a, b) => b.holgura - a.holgura)) {
+      if (colocar(opcion, restantes, nuevosCruces)) return;
+    }
+    if (!todos) probar(resto, false, cruces);
   }
 
   probar(visibles, true);
-  if (mejor.size < visibles.length) {
+  if (!admitirCruces && mejor.size < visibles.length) {
     intentos = maxIntentos;
     probar(visibles, false);
   }
   return mejor;
 }
 
-function resolverLugares(rotulos, pesoDe) {
+function resolverLugares(rotulos, pesoDe, partida) {
   const disponibles = rotulos.filter(({ opciones }) => opciones.length)
     .map(({ id, opciones }) => ({ id, opciones: repartirOpciones(opciones) }))
     .sort((a, b) => a.opciones.length - b.opciones.length);
@@ -395,7 +440,8 @@ function resolverLugares(rotulos, pesoDe) {
     return pares.get(b);
   }
 
-  function colocar({ id, opciones }, variar) {
+  function colocar({ id, opciones }, variar, mover = false) {
+    const anterior = ocupados.get(id);
     ocupados.delete(id);
     const otras = [...ocupados.values()];
     const inicio = variar ? azar(opciones.length) : 0;
@@ -403,6 +449,7 @@ function resolverLugares(rotulos, pesoDe) {
     let elegida;
     for (let i = 0; i < opciones.length; i++) {
       const opcion = opciones[(inicio + i) % opciones.length];
+      if (mover && opcion === anterior && opciones.length > 1) continue;
       let choques = 0;
       let cruces = 0;
       for (const otra of otras) {
@@ -422,23 +469,34 @@ function resolverLugares(rotulos, pesoDe) {
   for (let intento = 0; intento < 5; intento++) {
     ocupados.clear();
     const orden = [...disponibles].sort((a, b) => Number(mejor.has(a.id)) - Number(mejor.has(b.id)));
-    for (const rotulo of orden) colocar(rotulo, intento > 0);
-    for (let movimiento = 0; movimiento < 80; movimiento++) {
+    for (const rotulo of orden) {
+      const fija = intento === 0 && partida?.get(rotulo.id);
+      if (fija) ocupados.set(rotulo.id, fija);
+      else colocar(rotulo, intento > 0);
+    }
+    for (let movimiento = 0; movimiento < 100; movimiento++) {
       const libres = new Map();
       const bloqueados = new Set();
       let cruces = 0;
       for (const { id } of orden) {
         const opcion = ocupados.get(id);
         const choques = [];
+        const cruzadas = [];
         let nuevosCruces = 0;
         for (const otra of libres.values()) {
           const resultado = relacionGuardada(opcion, otra);
           if (resultado < 0) choques.push(otra);
-          else nuevosCruces += resultado;
+          else if (resultado) {
+            nuevosCruces += resultado;
+            cruzadas.push(otra);
+          }
         }
         if (choques.length || excedeCruces(cruces + nuevosCruces)) {
           bloqueados.add(id);
           for (const otra of choques) bloqueados.add(otra.id);
+          if (excedeCruces(cruces + nuevosCruces)) {
+            for (const otra of cruzadas) bloqueados.add(otra.id);
+          }
         } else {
           libres.set(id, opcion);
           cruces += nuevosCruces;
@@ -452,7 +510,7 @@ function resolverLugares(rotulos, pesoDe) {
       }
       if (!bloqueados.size) return libres;
       const conflicto = disponibles.filter(({ id }) => bloqueados.has(id));
-      colocar(conflicto[azar(conflicto.length)], movimiento % 4 !== 0);
+      colocar(conflicto[azar(conflicto.length)], movimiento % 4 !== 0, movimiento % 7 === 6);
     }
   }
   return mejor;
@@ -556,7 +614,36 @@ function acortarRutas(lugares, porNombre) {
   return lugares;
 }
 
-function lugaresComunes(muestras, pesoDe) {
+function completarPorPaso(lugares, porNombre) {
+  for (const [paso] of pasos.entries()) {
+    const rotulos = [];
+    let faltan = false;
+    for (const [id, apariciones] of porNombre) {
+      const vista = apariciones.find((aparicion) => aparicion.paso === paso);
+      if (!vista) continue;
+      const actual = lugares.get(id);
+      // Las cajas comunes mantienen su sitio, pero sus líneas pueden rodear los rótulos de este paso.
+      if (!actual && apariciones.length > 1) continue;
+      const rutas = actual ? vista.cajas.get(actual.porPaso[paso].casilla) : [...vista.cajas.values()].flat();
+      rotulos.push({ id, opciones: [...rutas].sort((a, b) => a.costo - b.costo) });
+      faltan ||= !actual;
+    }
+    if (!faltan) continue;
+    const plan = acomodar(rotulos, 280, true);
+    const esperados = rotulos.filter(({ id }) => lugares.has(id));
+    if (plan.size <= esperados.length || esperados.some(({ id }) => !plan.has(id))) continue;
+    for (const [id, ruta] of plan) {
+      const porPaso = lugares.get(id)?.porPaso.slice() ?? [];
+      porPaso[paso] = ruta;
+      const activas = porPaso.filter(Boolean);
+      const costo = activas.reduce((suma, otra) => suma + otra.costo, 0) / activas.length;
+      lugares.set(id, { id, caja: ruta.caja, porPaso, costo });
+    }
+  }
+  return lugares;
+}
+
+function lugaresComunes(muestras, pesoDe, alternativas) {
   const porNombre = new Map();
   muestras.forEach((opciones, paso) => {
     for (const [id, lugares] of opciones) {
@@ -603,9 +690,20 @@ function lugaresComunes(muestras, pesoDe) {
 
   const nombres = [...porNombre];
   const opciones = nombres.map(agrupar);
-  const lugares = completarLugares(resolverLugares(opciones, pesoDe), porNombre, opciones);
-  const cortas = acortarRutas(lugares, porNombre);
-  return cortas.size === opciones.length ? cortas : completarLugares(cortas, porNombre, opciones);
+  let lugares = completarLugares(resolverLugares(opciones, pesoDe), porNombre, opciones);
+  if (lugares.size < opciones.length) {
+    const completas = acomodar(opciones, 400, true);
+    if (completas.size === opciones.length) lugares = completas;
+  }
+  const cortas = completarPorPaso(acortarRutas(lugares, porNombre), porNombre);
+  if (cortas.size === opciones.length) return cortas;
+  for (const { id, opciones: rutas } of opciones) {
+    if (!alternativas.has(id)) alternativas.set(id, []);
+    const acumuladas = alternativas.get(id);
+    if (cortas.has(id)) acumuladas.push(cortas.get(id));
+    acumuladas.push(...repartirOpciones(rutas));
+  }
+  return completarLugares(cortas, porNombre, opciones);
 }
 
 export function crearEtiquetas(lista, titulo, controles) {
@@ -616,7 +714,7 @@ export function crearEtiquetas(lista, titulo, controles) {
     const lineas = Array.from({ length: 2 }, () => document.createElement('span'));
     texto.className = 'etiqueta-texto';
     if (id === 'hipodermis') texto.classList.add('etiqueta-hipodermis');
-    if (id === 'musculo') texto.classList.add('etiqueta-musculo');
+    if (['musculo', 'ruptura', 'papilas'].includes(id)) texto.classList.add(`etiqueta-${id}`);
     texto.textContent = nombre;
     punto.className = 'etiqueta-punto';
     punto.setAttribute('aria-hidden', 'true');
@@ -633,6 +731,7 @@ export function crearEtiquetas(lista, titulo, controles) {
   let limite;
   let interfaz;
   let medir = true;
+  let horizontal;
   let espera;
   let lugares;
   let ultimoEnfoque;
@@ -663,8 +762,12 @@ export function crearEtiquetas(lista, titulo, controles) {
   function actualizar(camara, anclajes, esVisible, cambiaGeometria, contornos,
     enfoque, paso, muestrear, pedirCuadro) {
     if (lista.hidden) return;
+    if (enfoque !== ultimoEnfoque) {
+      lista.classList.toggle('etiquetas-enfoque', enfoque);
+      medir = true;
+    }
     const nuevaVista = !ultimaVista.equals(camara.matrixWorld) || !ultimaProyeccion.equals(camara.projectionMatrix)
-      || enfoque !== ultimoEnfoque || medir;
+      || medir;
     if (nuevaVista) {
       ultimoEnfoque = enfoque;
       ultimaVista.copy(camara.matrixWorld);
@@ -685,18 +788,26 @@ export function crearEtiquetas(lista, titulo, controles) {
       const { paddingLeft, paddingRight } = getComputedStyle(lista);
       // El espacio para el título se reserva para todos los pasos al medir la vista.
       titulo.after(medidaTitulo);
+      const titulos = [];
+      horizontal = ancho > alto && alto <= 540;
+      const rango = document.createRange();
       const fondoTitulo = Math.max(...pasos.map(({ nombre }) => {
         medidaTitulo.textContent = nombre;
+        if (horizontal) {
+          rango.selectNodeContents(medidaTitulo);
+          titulos.push(...rango.getClientRects());
+        }
         return medidaTitulo.getBoundingClientRect().bottom;
       }));
+      const techo = medidaTitulo.getBoundingClientRect().top;
       medidaTitulo.remove();
       limite = {
         izquierda: parseFloat(paddingLeft),
         derecha: ancho - parseFloat(paddingRight),
-        arriba: fondoTitulo - vista.top + margen,
-        abajo: controles.getBoundingClientRect().top - vista.top - margen,
+        arriba: (horizontal ? techo : fondoTitulo) - vista.top,
+        abajo: controles.getBoundingClientRect().top - vista.top,
       };
-      interfaz = Array.from(botones, (boton) => boton.getBoundingClientRect())
+      interfaz = [...titulos, ...Array.from(botones, (boton) => boton.getBoundingClientRect())]
         .map(({ left, top, width, height }) => ({
           x: left - vista.left, y: top - vista.top, ancho: width, alto: height,
         }));
@@ -708,16 +819,43 @@ export function crearEtiquetas(lista, titulo, controles) {
       medir = false;
     }
 
-    function prepararRutas({ exterior, abertura: puntosAbertura }, proceso, modelo, fijas) {
-      const silueta = proyectarSilueta(exterior, camara, ancho, alto);
-      const abertura = proyectarSilueta([puntosAbertura], camara, ancho, alto);
+    function prepararRutas({ piel, base, abertura: puntosAbertura, relieve, pisoPapilas }, proceso, modelo, fijas) {
+      const tejido = siluetaVacia(ancho, alto);
+      for (const borde of piel) añadirBorde(tejido, proyectarPuntos(borde, camara, ancho, alto));
+      // Las crestas de las papilas también pueden formar parte del borde visible.
+      const papilas = proyectarPuntos(pisoPapilas.vertices, camara, ancho, alto);
+      const { indices } = pisoPapilas;
+      for (let i = 0; i < indices.length; i += 3) {
+        const a = papilas[indices[i]];
+        const b = papilas[indices[i + 1]];
+        const c = papilas[indices[i + 2]];
+        añadirArista(tejido, a, b);
+        añadirArista(tejido, b, c);
+        añadirArista(tejido, c, a);
+      }
+      const domo = proyectarPuntos(relieve, camara, ancho, alto);
+      añadirBorde(tejido, envolvente(domo));
+      const silueta = {
+        filas: { minimo: tejido.filas.minimo.slice(), maximo: tejido.filas.maximo.slice() },
+        columnas: { minimo: tejido.columnas.minimo.slice(), maximo: tejido.columnas.maximo.slice() },
+      };
+      añadirBorde(silueta, envolvente(proyectarPuntos(base, camara, ancho, alto)));
+      const abertura = siluetaVacia(ancho, alto);
+      añadirBorde(abertura, envolvente(proyectarPuntos(puntosAbertura, camara, ancho, alto)));
       proyectado.copy(puntosAbertura.at(-1)).lerp(puntosAbertura.at(-2), 0.5).project(camara);
       abertura.centroX = (proyectado.x + 1) * ancho / 2;
-      const filas = abertura.filas.minimo;
+      let izquierda = abertura.centroX - 50;
+      let derecha = abertura.centroX + 50;
+      let desdeY = abertura.filas.minimo.findIndex(Number.isFinite) - 38;
+      const hastaY = abertura.filas.minimo.findLastIndex(Number.isFinite) + 20;
+      for (const { x, y } of domo) {
+        izquierda = Math.min(izquierda, x - 14);
+        derecha = Math.max(derecha, x + 14);
+        desdeY = Math.min(desdeY, y - 24);
+      }
       abertura.lesion = {
         centroX: abertura.centroX,
-        desdeY: filas.findIndex(Number.isFinite),
-        hastaY: filas.findLastIndex(Number.isFinite),
+        izquierda, derecha, desdeY, hastaY,
         despejarIzquierda: modelo.inflamacion > 0.8 && camara.matrixWorld.elements[8] > 0.54,
       };
       const nombres = enfoque ? nombresEnfoque : nombresFijos;
@@ -727,13 +865,14 @@ export function crearEtiquetas(lista, titulo, controles) {
       const muestras = activas.map((etiqueta) => {
         const { id } = etiqueta;
         const anclas = [];
+        const pasoMuestra = nombresEscalon.has(id) || id === 'glandula' ? 6 : 8;
         for (const { pieza, punto: ubicar } of anclajes[id]) {
           ubicar(punto);
           proyectado.copy(punto).project(camara);
           const x = (proyectado.x + 1) * ancho / 2;
           const y = (1 - proyectado.y) * alto / 2;
           if (Math.abs(proyectado.z) > 1 || x < 0 || x > ancho || y < 0 || y > alto
-            || anclas.some((otro) => Math.hypot(x - otro.x, y - otro.y) < 8)
+            || anclas.some((otro) => Math.hypot(x - otro.x, y - otro.y) < pasoMuestra)
             || interfaz.some((zona) => x > zona.x && x < zona.x + zona.ancho && y > zona.y && y < zona.y + zona.alto)
             || !esVisible(camara, punto, pieza)) continue;
           anclas.push({ x, y });
@@ -741,17 +880,18 @@ export function crearEtiquetas(lista, titulo, controles) {
         }
         return { etiqueta, anclas };
       });
-      return { silueta, abertura, muestras };
+      return { tejido, silueta, abertura, muestras };
     }
 
-    function calcularRutas({ silueta, abertura, muestras }, { reticula, fijas, tolerancia } = {}) {
+    function calcularRutas({ tejido, silueta, abertura, muestras }, { reticula, fijas, separacion = margen } = {}) {
+      const marco = { ...limite, arriba: limite.arriba + (horizontal ? 0 : separacion), abajo: limite.abajo - separacion };
       return muestras.map(({ etiqueta, anclas }) => {
         const opciones = new Map();
         const cajas = new Map();
         const fija = fijas?.get(etiqueta.id).caja;
         for (const [preferencia, ancla] of anclas.entries()) {
-          buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertura, interfaz,
-            opciones, cajas, { fija, reticula, tolerancia });
+          buscarPosiciones(etiqueta, ancla, preferencia, marco, tejido, silueta, abertura, interfaz,
+            opciones, cajas, { fija, reticula, separacion });
         }
         return [etiqueta.id, opciones];
       });
@@ -765,9 +905,9 @@ export function crearEtiquetas(lista, titulo, controles) {
       const pesoDe = (id) => acercada && nombresEscalon.has(id) ? 5 : 1;
       const total = visibles.flat().reduce((suma, { etiqueta }) => suma + pesoDe(etiqueta.id), 0);
       let cubiertas = -1;
+      const alternativas = new Map();
 
-      function probarLugares(rutas) {
-        const candidatos = lugaresComunes(rutas, pesoDe);
+      function conservarLugares(candidatos) {
         const cobertura = visibles.reduce((suma, activas, paso) => suma
           + activas.reduce((cantidad, { etiqueta }) => cantidad
             + (candidatos.get(etiqueta.id)?.porPaso[paso] ? pesoDe(etiqueta.id) : 0), 0), 0);
@@ -776,12 +916,21 @@ export function crearEtiquetas(lista, titulo, controles) {
         cubiertas = cobertura;
       }
 
-      probarLugares(muestras.map((muestra) => calcularRutas(muestra, { reticula: 8, tolerancia: salidaAlternativa })));
-      if (cubiertas < total) {
-        probarLugares(muestras.map((muestra) => calcularRutas(muestra, { reticula: 8, tolerancia: 44 })));
+      for (const separacion of [margen, margen - 1]) {
+        for (const reticula of [8, 7, 9]) {
+          const rutas = muestras.map((muestra) => calcularRutas(muestra, { reticula, separacion }));
+          conservarLugares(lugaresComunes(rutas, pesoDe, alternativas));
+          if (cubiertas === total) break;
+        }
+        if (cubiertas === total || acercada) break;
       }
-      if (cubiertas < total && !enfoque) {
-        probarLugares(muestras.map((muestra) => calcularRutas(muestra, { reticula: 7, tolerancia: 53 })));
+      if (cubiertas < total && alternativas.size) {
+        // Un montaje puede combinar rótulos que cabían en distintas retículas.
+        const rotulos = [...alternativas].map(([id, opciones]) => ({
+          id, opciones: opciones.sort((a, b) => a.costo - b.costo),
+        }));
+        conservarLugares(resolverLugares(rotulos, pesoDe, lugares));
+        if (cubiertas < total) conservarLugares(acomodar(rotulos, 400, true));
       }
     }
 
@@ -794,12 +943,13 @@ export function crearEtiquetas(lista, titulo, controles) {
       posiciones = new Map();
       for (const { id, caja, porPaso } of lugares.values()) {
         const ruta = porPaso[paso];
-        if (ruta) posiciones.set(id, cambiaGeometria ? { id, caja, tramos: [] } : ruta);
+        if (ruta) posiciones.set(id, cambiaGeometria ? { id, caja, tramos: [], separacion: ruta.separacion } : ruta);
       }
       if (cambiaGeometria) {
         // Durante el cambio de paso solo se ajusta el conector a la geometría que se está dibujando.
         const rutas = prepararRutas(contornos(), pasos[paso].nombres, pasos[paso].estado, posiciones);
-        for (const [id, opciones] of calcularRutas(rutas, { fijas: posiciones, tolerancia: salidaAlternativa })) {
+        const separacion = Math.min(margen, ...[...posiciones.values()].map((opcion) => opcion.separacion));
+        for (const [id, opciones] of calcularRutas(rutas, { fijas: posiciones, separacion })) {
           const otras = [...posiciones.values()].filter((opcion) => opcion.id !== id);
           const ruta = [...opciones.values()].sort((a, b) => a.costo - b.costo)
             .find((opcion) => otras.every((otra) => !obstruye(opcion, otra)));

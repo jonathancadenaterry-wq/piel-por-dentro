@@ -68,12 +68,15 @@ body {
     font-size: .71875rem;
   }
 
-  .etiqueta-musculo {
+  :is(.etiqueta-musculo, .etiqueta-ruptura, .etiqueta-papilas) {
     max-width: 128px;
     padding-inline: 5px;
     text-align: center;
     white-space: normal;
   }
+
+  .etiqueta-ruptura { max-width: 104px; }
+  .etiqueta-papilas { max-width: 110px; }
 }
 
 @media (max-width: 360px) {
@@ -232,6 +235,8 @@ body {
 }
 
 @media (orientation: landscape) and (max-height: 540px) {
+  .etiquetas-enfoque .etiqueta-texto { padding-block: 2px; }
+
   :is(#nombre, .medida-nombre) {
     top: calc(env(safe-area-inset-top, 0px) + 12px);
     font-size: clamp(1.65rem, 7.5vh, 2.65rem);

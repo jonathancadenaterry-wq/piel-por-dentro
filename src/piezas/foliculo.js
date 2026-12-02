@@ -2,7 +2,7 @@ import { Color, DoubleSide, Group, LineCurve3, MathUtils, SphereGeometry, Vector
 import { superficie, unionEpidermis } from './bloque.js';
 import {
   alturaPiel, centroPoroZ, desplazarFoliculo, ejeFoliculo, ejeFoliculoZ, ejeVecino,
-  fondoPiel, perfilFoliculo, perfilVecino, poroVecino,
+  fondoPiel, fondoVecino, perfilFoliculo, perfilVecino, poroVecino,
 } from './perfilFoliculo.js';
 import { arcilla, curva, elipsoide, mallaParametrica, tubo } from './formas.js';
 
@@ -185,7 +185,7 @@ export function crearFoliculo() {
     puntoNegro: vecino.anclajes,
     glandula: [2, 4, 1, 3, 0, 5].flatMap((i) => {
       const pieza = grupoGlandula.children[i];
-      return [[0, 0, 0.86], [0.71, 0.24, 0.61], [-0.64, -0.34, 0.61]].map(([x, y, z]) => ({
+      return [[0, 0, 0.86], [0.71, 0.24, 0.61], [0.12, 0.67, 0.66], [-0.64, -0.34, 0.61]].map(([x, y, z]) => ({
         pieza: grupoGlandula, punto: (destino) => pieza.localToWorld(destino.set(x, y, z)),
       }));
     }),
@@ -205,16 +205,22 @@ function crearVecino(materialPelo, materialGlandula) {
   const hebra = pelo(tallo, 0.035, materialPelo, 25);
   grupo.add(hebra, elipsoide(materialPelo, base, [0.039, 0.053, 0.043], esferita));
 
+  // El conducto se abre en el tercio superior y baja un poco hasta el racimo.
+  const alturaConducto = MathUtils.lerp(fondoVecino, y, 0.73);
+  const pared = ejeVecino(alturaConducto) - perfilVecino(alturaConducto).radio;
   const canal = curva([
-    [x - 0.12, 0.924, 1.057], [x - 0.21, 0.916, 1.173], [x - 0.31, 0.909, 1.234], [x - 0.445, 0.862, 1.243],
+    [pared + 0.075, alturaConducto, 1.079], [pared + 0.029, alturaConducto - 0.013, 1.202],
+    [pared - 0.028, alturaConducto - 0.026, 1.283], [pared - 0.190, alturaConducto - 0.057, 1.263],
   ]);
-  grupo.add(conducto(canal, 0.047));
+  grupo.add(conducto(canal, 0.038));
   for (const [dx, dy, rx, ry] of [
-    [-0.29, 0.030, 0.109, 0.068], [-0.445, 0.033, 0.115, 0.086],
-    [-0.52, -0.044, 0.108, 0.072], [-0.41, -0.101, 0.108, 0.083], [-0.28, -0.072, 0.095, 0.074],
+    [-0.101, -0.037, 0.107, 0.061], [-0.238, -0.027, 0.108, 0.071],
+    [-0.311, -0.055, 0.102, 0.065], [-0.211, -0.075, 0.100, 0.064], [-0.103, -0.064, 0.090, 0.060],
   ]) {
-    const techo = unionEpidermis(x + dx, fondoPiel) - 0.01;
-    grupo.add(elipsoide(materialGlandula, [x + dx, Math.min(0.899 + dy, techo - ry), 1.237], [rx, ry, 0.088], esferita));
+    const centroX = pared + dx;
+    const techo = unionEpidermis(centroX, fondoPiel) - 0.01;
+    grupo.add(elipsoide(materialGlandula, [centroX, Math.min(alturaConducto + dy, techo - ry), 1.255],
+      [rx, ry, 0.086], esferita));
   }
 
   const materialTapon = arcilla(0xf4d9a0, { roughness: 0.42, clearcoat: 0.24 });

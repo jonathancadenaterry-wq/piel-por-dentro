@@ -40,13 +40,14 @@ export function desplazarFoliculo(x, y, { dilatacion }) {
 
 // El comedón vecino tiene su propio corte, poro y eje.
 export const poroVecino = { x: -1.68, z: 0.92, radio: 0.165 };
+export const fondoVecino = 0.56;
 
 export function ejeVecino(y) {
   return poroVecino.x - 0.13 * (alturaPiel - y);
 }
 
 export function perfilVecino(y) {
-  const base = MathUtils.clamp((y - 0.56) / 0.23, 0, 1);
+  const base = MathUtils.clamp((y - fondoVecino) / 0.23, 0, 1);
   const borde = 1 - MathUtils.smoothstep(y, 1.30, 1.40);
   const cuello = MathUtils.smoothstep(y, 0.89, 1.17);
   const amplitud = Math.sqrt(base * (2 - base)) * borde;

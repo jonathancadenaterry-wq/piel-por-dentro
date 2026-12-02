@@ -315,7 +315,7 @@ export function crearContenidoFoliculo(materialSebo, arteria) {
         return bacterias.localToWorld(destino.set(0, 0, 0).applyMatrix4(muestra.matrix));
       },
     })),
-    ruptura: fisuras.flatMap((pieza) => [0.37, 0.5, 0.64, 0.78].map((v) => ({
+    ruptura: fisuras.flatMap((pieza) => [0.37, 0.5, 0.64, 0.78, 0.25, 0.89].map((v) => ({
       pieza, punto: (destino) => pieza.localToWorld(destino.fromBufferAttribute(
         pieza.geometry.attributes.position, Math.round(v * 18) * 2 + 1,
       )),

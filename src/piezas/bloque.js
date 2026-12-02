@@ -66,13 +66,17 @@ export function unionEpidermis(x, z) {
   const crestas = 0.110 * Math.sin(fase) + 0.034 * Math.cos(fase * 2);
   const amplitud = 0.33 + 0.67 * MathUtils.smoothstep(Math.abs(x - ejeFoliculo(0.96)), 0.16, 0.65);
   const ondas = 0.95 + amplitud * crestas + 0.022 * Math.sin(x * 3.3 - z * 4.3);
+  // La dermis asciende junto al folículo vecino para alojar el racimo bajo las cuatro franjas.
+  const juntoAlVecino = (1 - MathUtils.smoothstep(Math.abs(x - (poroVecino.x - 0.34)), 0.22, 0.43))
+    * MathUtils.smoothstep(z, 0.84, 1.17);
+  const techoDermis = MathUtils.lerp(ondas, 1.245 + (ondas - 0.95) * 0.23, juntoAlVecino);
   const u = (x - inicioEscalon) / (ancho - inicioEscalon);
   const v = (inicioBajo - z) / (inicioBajo + fondo);
   const papila = (0.5 - 0.5 * Math.cos(u * columnasPapilas * 2 * Math.PI))
     * (0.5 - 0.5 * Math.cos(v * filasPapilas * 2 * Math.PI));
   const repisa = MathUtils.smoothstep(x, inicioEscalon - 0.12, inicioEscalon)
     * (1 - MathUtils.smoothstep(z, inicioBajo, inicioBajo + 0.15));
-  return MathUtils.lerp(ondas, 0.88 + 0.155 * papila ** 0.82, repisa);
+  return MathUtils.lerp(techoDermis, 0.88 + 0.155 * papila ** 0.82, repisa);
 }
 
 function unionGrasa(x, z) {
@@ -221,7 +225,7 @@ function muestrasDeCapa(pieza, columnas, filas, nombre, frente) {
   const muestras = [];
   const posiciones = pieza.geometry.getAttribute('position');
   // Varios puntos de cada cara permiten señalar la capa aunque el zoom recorte el bloque.
-  const laterales = [0.10, 0.86, 0.33, 0.70, 0.49, 0.20, 0.93, 0.57, 0.25, 0.79, 0.40, 0.64];
+  const laterales = [0.04, 0.96, 0.10, 0.86, 0.33, 0.70, 0.49, 0.20, 0.93, 0.57, 0.25, 0.79, 0.40, 0.64];
   for (const v of [0.52, 0.26, 0.77, 0.12, 0.88, 0, 1]) {
     const fila = Math.round(v * filas) * (columnas + 1);
     for (const u of laterales) {
@@ -254,23 +258,26 @@ function muestrasDelFoliculo(pieza, columnas, filas) {
   return muestras;
 }
 
-function puntosDelBorde(pieza, columnas, filas) {
-  const puntos = [];
-  const posiciones = pieza.geometry.getAttribute('position');
-  for (let v = 0; v <= filas; v++) {
-    const paso = v === 0 || v === filas ? 1 : columnas;
-    for (let u = 0; u <= columnas; u += paso) {
-      puntos.push(new Vector3().fromBufferAttribute(posiciones, v * (columnas + 1) + u));
-    }
-  }
-  return puntos;
+function indicesDelBorde(columnas, u0, v0, u1, v1) {
+  const fila = (u, v) => v * (columnas + 1) + u;
+  const indices = [];
+  for (let u = u0; u < u1; u++) indices.push(fila(u, v0));
+  for (let v = v0; v < v1; v++) indices.push(fila(u1, v));
+  for (let u = u1; u > u0; u--) indices.push(fila(u, v1));
+  for (let v = v1; v > v0; v--) indices.push(fila(u0, v));
+  return indices;
 }
 
 export function crearBloque() {
   const bloque = new Group();
   const anclajes = { vasos: [], cornea: [], granulosa: [], espinosa: [], basal: [], papilas: [] };
   const piezasDeformables = [];
-  const bordeExterior = [];
+  const bordes = [];
+  function incorporarBorde(pieza, columnas, u0, v0, u1, v1) {
+    const indices = indicesDelBorde(columnas, u0, v0, u1, v1);
+    const puntos = indices.map((i) => pieza.getVertexPosition(i, new Vector3()));
+    bordes.push({ pieza, indices, puntos });
+  }
   const materialGrasa = arcilla(0xffffff, { vertexColors: true, roughness: 0.69, sheen: 0.04 });
   const materialEpidermis = arcilla(0xffffff, { vertexColors: true, map: texturaCelulas(), sheen: 0.10 });
   const caras = [
@@ -389,13 +396,11 @@ export function crearBloque() {
         return forma ? deformarCorte(punto, forma) : punto;
       }, material);
       const pieza = crearCara();
-      if (indice === 0 || indice === 2) {
-        bordeExterior.push(...puntosDelBorde(pieza, columnas, filas));
-      }
       if (frente && indice !== 0) {
         agregarMorfos(pieza, crearCara, indice === 2 ? deformacionesFrente : deformaciones);
         piezasDeformables.push(pieza);
       }
+      incorporarBorde(pieza, columnas, 0, 0, columnas, filas);
       if (frente) {
         if (indice === 1) {
           anclajes.foliculo = muestrasDelFoliculo(pieza, columnas, filas);
@@ -432,6 +437,7 @@ export function crearBloque() {
   }
 
   let tapaSuperior;
+  let pisoPapilas;
   const parteAlta = (u, v) => redondear(columnaFrontal(u, alturaPiel), filaSuperior(v));
   for (const arriba of [true, false]) {
     const centroPoroX = ejeFoliculo(alturaPiel);
@@ -490,13 +496,19 @@ export function crearBloque() {
       anclajes.inflamacion = [[0.34, -0.30], [0.30, 0.04], [-0.36, -0.23], [-0.30, -0.02], [0.60, -0.16]]
         .map(([dx, dz]) => alto(dx, dz));
     }
+    if (arriba) {
+      incorporarBorde(tapa, columnas, 0, 0, columnaEscalon, filas);
+      incorporarBorde(tapa, columnas, columnaEscalon, 0, columnas, filaMedia);
+    } else {
+      incorporarBorde(tapa, columnas, 0, 0, columnas, filas);
+    }
     tapa.castShadow = true;
     tapa.receiveShadow = true;
     bloque.add(tapa);
   }
 
   function incorporarEscalon(pieza, columnas, filas) {
-    bordeExterior.push(...puntosDelBorde(pieza, columnas, filas));
+    incorporarBorde(pieza, columnas, 0, 0, columnas, filas);
     pieza.castShadow = pieza.receiveShadow = true;
     bloque.add(pieza);
   }
@@ -522,6 +534,11 @@ export function crearBloque() {
     }, material);
     incorporarEscalon(piso, columnas, filas);
     if (alFondo) {
+      const posiciones = piso.geometry.attributes.position;
+      pisoPapilas = {
+        vertices: Array.from({ length: posiciones.count }, (_, i) => new Vector3().fromBufferAttribute(posiciones, i)),
+        indices: piso.geometry.index.array,
+      };
       for (const u of [0.875, 0.625, 0.375, 0.125, 0.74, 0.93]) {
         for (const v of [5 / 6, 1 / 2, 1 / 6, 0.95, 0.34, 0.68]) {
           anclajes.papilas.push(muestraVertice(piso, Math.round(v * filas) * (columnas + 1) + Math.round(u * columnas)));
@@ -554,6 +571,11 @@ export function crearBloque() {
     pared(filas, cota, 1,
       (u) => parteAlta(columnaEscalon / columnasTapa, (fin - (fin - inicio) * u) / filasTapa), true);
   }
+  // La superficie del escalón alto también es capa córnea y queda visible desde el otro lado.
+  const corneaSuperior = [filaMedia - 2, filaMedia - 6].flatMap((fila) =>
+    [columnaEscalon + 3, columnaEscalon + 8, columnasTapa - 2].map((columna) =>
+      muestraVertice(tapaSuperior, fila * (columnasTapa + 1) + columna)));
+  anclajes.cornea.splice(3, 0, ...corneaSuperior);
 
   const base = crearBase();
   bloque.add(base);
@@ -587,6 +609,12 @@ export function crearBloque() {
 
   function contornos(estado) {
     const relieve = estado.cerrado > 0.01 ? indicesRelieve.map((i) => tapaSuperior.getVertexPosition(i, new Vector3())) : [];
+    const piel = bordes.map(({ pieza, indices, puntos }) => {
+      if (pieza.morphTargetInfluences) {
+        for (const [i, indice] of indices.entries()) pieza.getVertexPosition(indice, puntos[i]);
+      }
+      return puntos;
+    });
     // Los límites siguen la apertura al dilatarse el folículo y protegen su interior de los conectores.
     const abertura = [];
     for (let i = 0; i <= 24; i++) {
@@ -597,7 +625,7 @@ export function crearBloque() {
         abertura.push(new Vector3(desplazarFoliculo(x, y, estado), y, fondo));
       }
     }
-    return { exterior: [bordeExterior, bordeBase, relieve], abertura };
+    return { piel, base: bordeBase, abertura, relieve, pisoPapilas };
   }
 
   return { bloque, actualizarBloque, anclajes, contornos };
