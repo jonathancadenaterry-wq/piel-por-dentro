@@ -98,7 +98,7 @@ body {
 
 .etiqueta-linea { background: #285d7b; }
 
-#nombre {
+:is(#nombre, .medida-nombre) {
   position: absolute;
   top: calc(env(safe-area-inset-top, 0px) + clamp(24px, 7vh, 76px));
   inset-inline: 16px;
@@ -113,6 +113,8 @@ body {
   text-shadow: 0 3px 1px #3a6c88a6, 0 7px 20px #305b7766;
   pointer-events: none;
 }
+
+.medida-nombre { visibility: hidden; }
 
 #reiniciar, .opciones [role="switch"] {
   padding: 0 1.4rem;
@@ -225,7 +227,7 @@ body {
 }
 
 @media (orientation: landscape) and (max-height: 540px) {
-  #nombre {
+  :is(#nombre, .medida-nombre) {
     top: calc(env(safe-area-inset-top, 0px) + 12px);
     font-size: clamp(1.65rem, 7.5vh, 2.65rem);
     min-height: .98em;

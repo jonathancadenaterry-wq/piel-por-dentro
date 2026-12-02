@@ -29,7 +29,7 @@ const partesDelProceso = [
 const nombresEnfoque = new Set(['foliculo', 'glandula', 'poro', 'pelo']);
 const nombresFijos = new Set(anatomia.map(([id]) => id));
 const margen = 5;
-const reticula = 8;
+const salidaAlternativa = 15;
 const huecos = Array.from({ length: 27 }, (_, i) => 8 * (i + 1));
 const separaciones = [8, 22, 36, 50, 64, 78, 92, 106, 120, 134, 148, 162];
 const muestrasPorPieza = {
@@ -125,41 +125,51 @@ function longitudEnBloque(tramo, { filas, columnas }) {
   return Math.max(0, Math.min(inicio + largo, maximo[i]) - Math.max(inicio, minimo[i]));
 }
 
-function salidasDe(x, y, silueta) {
-  const salidas = sentidos.map(([vertical, positivo]) => {
+function salidasDe(x, y, silueta, limite, tolerancia) {
+  const salidas = sentidos.flatMap(([vertical, positivo]) => {
     const { minimo, maximo } = vertical ? silueta.columnas : silueta.filas;
     const normal = vertical ? y : x;
     const lateral = vertical ? x : y;
     const i = Math.round(lateral);
     const dentro = normal >= minimo[i] && normal <= maximo[i];
     const distancia = dentro ? (positivo ? maximo[i] - normal : normal - minimo[i]) : 0;
-    return { vertical, signo: positivo ? 1 : -1, distancia, normal, lateral };
+    const signo = positivo ? 1 : -1;
+    const borde = normal + signo * (distancia + 0.65);
+    const extremo = vertical ? (positivo ? limite.abajo : limite.arriba)
+      : (positivo ? limite.derecha : limite.izquierda);
+    // Con un giro o un zoom fuerte, el borde más próximo puede quedar fuera del espacio visible.
+    return (extremo - borde) * signo > 0 ? [{ vertical, signo, distancia, normal, lateral, borde }] : [];
   });
   const minima = Math.min(...salidas.map(({ distancia }) => distancia));
-  // Un píxel y medio de tolerancia permite empates en bordes antialiasados.
-  return salidas.filter(({ distancia }) => distancia <= minima + 1.5);
+  return salidas.filter(({ distancia }) => distancia <= minima + tolerancia);
 }
 
-function buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertura, interfaz, opciones, fija, comun) {
+function buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertura, interfaz,
+  opciones, cajas, { fija, reticula, tolerancia = 1.5 }) {
   const { id, ancho, alto } = etiqueta;
   const { x, y } = ancla;
-  const salidas = salidasDe(x, y, silueta);
+  const salidas = salidasDe(x, y, silueta, limite, tolerancia);
   const excluirAbertura = nombresFijos.has(id) && (id === 'glandula' || !nombresEnfoque.has(id));
 
   function considerar(cx, cy) {
     if (id === 'musculo' && cx + ancho / 2 < abertura.centroX) return;
     if (cx < limite.izquierda || cy < limite.arriba || cx + ancho > limite.derecha || cy + alto > limite.abajo) return;
-    const caja = { x: cx, y: cy, ancho, alto };
-    if (interfaz.some((zona) => seCruzan(caja, zona)) || pisaBloque(caja, silueta)) return;
+    const casilla = `${cx},${cy}`;
+    let caja = cajas.get(casilla);
+    if (caja === undefined) {
+      caja = { x: cx, y: cy, ancho, alto };
+      if (interfaz.some((zona) => seCruzan(caja, zona)) || pisaBloque(caja, silueta)) caja = null;
+      cajas.set(casilla, caja);
+    }
+    if (!caja) return;
 
-    for (const { vertical, signo, distancia, normal, lateral } of salidas) {
+    for (const { vertical, signo, distancia, normal, lateral, borde } of salidas) {
       const punto = (n, l) => vertical ? [l, n] : [n, l];
       const minLateral = vertical ? cx : cy;
       const maxLateral = minLateral + (vertical ? ancho : alto);
       const minNormal = vertical ? cy : cx;
       const maxNormal = minNormal + (vertical ? alto : ancho);
       const recto = lateral >= minLateral && lateral <= maxLateral;
-      const borde = normal + signo * (distancia + 0.65);
       const haciaCaja = signo === 1 ? minNormal : maxNormal;
       const desde = Math.max(minNormal + 0.4, signo === 1 ? borde : -Infinity);
       const hasta = Math.min(maxNormal - 0.4, signo === -1 ? borde : Infinity);
@@ -176,9 +186,8 @@ function buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertur
         if (!recto) costo += Math.abs(extremo - lateral) + 7;
         if (id === 'hipodermis' && cy < y - alto) costo += 32;
         // Se conservan rutas hacia zonas distintas para poder recolocar otros rótulos.
-        const casilla = `${cx},${cy}`;
         const sentido = (vertical ? 2 : 1) * signo;
-        const zona = fija ? 'fija' : comun ? `${casilla},${sentido},${Math.round(lateral / 14)}`
+        const zona = fija ? `${sentido},${lateral}` : reticula ? `${casilla},${sentido},${Math.round(lateral / 14)}`
           : [Math.round(cx / 17), Math.round(cy / 15), vertical, Math.round(lateral / 13)].join(',');
         if (costo >= (opciones.get(zona)?.costo ?? Infinity)) continue;
         const primero = segmento(x, y, ...punto(codo, lateral));
@@ -212,12 +221,12 @@ function buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertur
     const normalMax = vertical ? limite.abajo : limite.derecha;
     const borde = positivo ? maximo : minimo;
     const posiciones = new Set();
-    if (!comun) {
+    if (!reticula) {
       for (const v of [lateral - anchoCaja / 2, lateral - 8, lateral - anchoCaja + 8]) {
         posiciones.add(Math.min(hasta, Math.max(desde, v)));
       }
     }
-    for (let v = desde; v < hasta; v += comun ? reticula : 12) posiciones.add(v);
+    for (let v = desde; v < hasta; v += reticula || 12) posiciones.add(v);
     posiciones.add(hasta);
     for (const lateralCaja of posiciones) {
       let salida = positivo ? -Infinity : Infinity;
@@ -225,15 +234,18 @@ function buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertur
       const fin = Math.min(borde.length - 1, Math.ceil(lateralCaja + anchoCaja + 3));
       for (let i = inicio; i <= fin; i++) salida = positivo ? Math.max(salida, borde[i]) : Math.min(salida, borde[i]);
       if (!Number.isFinite(salida)) salida = vertical ? y : x;
-      for (const espacio of comun ? huecos : separaciones) {
+      let anterior;
+      for (const espacio of reticula ? huecos : separaciones) {
         let normalCaja = positivo
           ? Math.max(normalMin, salida + espacio)
           : Math.min(normalMax - fondoCaja, salida - espacio - fondoCaja);
-        if (comun) {
+        if (reticula) {
           const redondear = positivo ? Math.ceil : Math.floor;
           normalCaja = normalMin + reticula * redondear((normalCaja - normalMin) / reticula);
         }
         if (positivo ? normalCaja + fondoCaja > normalMax : normalCaja < normalMin) break;
+        if (normalCaja === anterior) continue;
+        anterior = normalCaja;
         if (vertical) considerar(lateralCaja, normalCaja);
         else considerar(normalCaja, lateralCaja);
       }
@@ -446,6 +458,7 @@ function lugaresComunes(muestras) {
   const porNombre = new Map();
   muestras.forEach((opciones, paso) => {
     for (const [id, lugares] of opciones) {
+      if (!lugares.size) continue;
       if (!porNombre.has(id)) porNombre.set(id, []);
       const cajas = new Map();
       for (const ruta of lugares.values()) {
@@ -455,15 +468,15 @@ function lugaresComunes(muestras) {
       porNombre.get(id).push({ paso, cajas });
     }
   });
-  const agrupadas = [...porNombre].map(([id, apariciones]) => {
+  function agrupar([id, apariciones], variarSalida) {
     const [primera, ...resto] = apariciones;
     const opciones = [];
-    const directas = [];
     for (const [casilla, rutas] of primera.cajas) {
       if (resto.some(({ cajas }) => !cajas.has(casilla))) continue;
       rutas.sort((a, b) => a.costo - b.costo);
 
-      function unir(principal, conservarSalida) {
+      // Una misma caja admite distintos anclajes y salidas por el borde de la maqueta.
+      for (const principal of rutas.slice(0, variarSalida ? 5 : 1)) {
         const porPaso = [];
         porPaso[primera.paso] = principal;
         for (const { paso, cajas } of resto) {
@@ -471,7 +484,7 @@ function lugaresComunes(muestras) {
           let menor = Infinity;
           for (const ruta of cajas.get(casilla)) {
             const cambio = ruta.sentido === principal.sentido ? Math.abs(ruta.lateral - principal.lateral) : 52;
-            const costo = ruta.costo + (conservarSalida ? cambio * 1.9 : 0);
+            const costo = ruta.costo + (variarSalida ? cambio * 1.9 : 0);
             if (costo < menor) {
               mejor = ruta;
               menor = costo;
@@ -480,19 +493,16 @@ function lugaresComunes(muestras) {
           porPaso[paso] = mejor;
         }
         const costo = porPaso.reduce((suma, ruta) => suma + (ruta?.costo ?? 0), 0) / apariciones.length;
-        return { ...principal, porPaso, costo };
+        opciones.push({ id, caja: principal.caja, porPaso, costo });
       }
-
-      // Una misma caja admite distintos anclajes y salidas por el borde de la maqueta.
-      directas.push(unir(rutas[0], false));
-      for (const principal of rutas.slice(0, 5)) opciones.push(unir(principal, true));
     }
-    const ordenar = (a, b) => a.costo - b.costo;
-    return { id, opciones: opciones.sort(ordenar), directas: directas.sort(ordenar) };
-  });
-  const simples = resolverLugares(agrupadas.map(({ id, directas }) => ({ id, opciones: directas })));
-  if (simples.size === agrupadas.length) return simples;
-  const variadas = resolverLugares(agrupadas);
+    return { id, opciones: opciones.sort((a, b) => a.costo - b.costo) };
+  }
+
+  const nombres = [...porNombre];
+  const simples = resolverLugares(nombres.map((apariciones) => agrupar(apariciones, false)));
+  if (simples.size === nombres.length) return simples;
+  const variadas = resolverLugares(nombres.map((apariciones) => agrupar(apariciones, true)));
   return variadas.size >= simples.size ? variadas : simples;
 }
 
@@ -520,12 +530,9 @@ export function crearEtiquetas(lista, titulo, controles) {
   let alto;
   let limite;
   let interfaz;
-  let ultimoTitulo;
-  let alturaTitulo;
   let medir = true;
-  let vistaEstable = false;
   let espera;
-  let lugares = new Map();
+  let lugares;
   let ultimoEnfoque;
   let cambiabaGeometria = false;
   let ultimoPaso;
@@ -533,53 +540,60 @@ export function crearEtiquetas(lista, titulo, controles) {
   const ultimaProyeccion = new Matrix4();
   const observador = new ResizeObserver(() => { medir = true; });
   observador.observe(lista.parentElement);
-  observador.observe(titulo);
   observador.observe(controles);
 
+  const medidaTitulo = titulo.cloneNode(false);
+  medidaTitulo.removeAttribute('id');
+  medidaTitulo.removeAttribute('aria-live');
+  medidaTitulo.classList.add('medida-nombre');
+  medidaTitulo.setAttribute('aria-hidden', 'true');
   const botones = controles.querySelectorAll('.opciones button, #selector');
+
   function mostrar(visible) {
     for (const { elemento } of etiquetas) elemento.hidden = true;
     lista.hidden = !visible;
     clearTimeout(espera);
     espera = undefined;
-    vistaEstable = false;
-    lugares.clear();
+    lugares = undefined;
     medir = true;
   }
 
   function actualizar(camara, anclajes, esVisible, cambiaGeometria, contornos,
     enfoque, paso, muestrear, pedirCuadro) {
     if (lista.hidden) return;
-    if (titulo.textContent !== ultimoTitulo && titulo.clientHeight !== alturaTitulo) medir = true;
     const nuevaVista = !ultimaVista.equals(camara.matrixWorld) || !ultimaProyeccion.equals(camara.projectionMatrix)
       || enfoque !== ultimoEnfoque || medir;
     if (nuevaVista) {
       ultimoEnfoque = enfoque;
       ultimaVista.copy(camara.matrixWorld);
       ultimaProyeccion.copy(camara.projectionMatrix);
-      vistaEstable = false;
-      lugares.clear();
+      lugares = undefined;
       clearTimeout(espera);
       espera = setTimeout(() => {
         espera = undefined;
         pedirCuadro();
       }, 160);
-    } else if (!cambiaGeometria && !cambiabaGeometria && paso === ultimoPaso && (vistaEstable || espera)) return;
+    } else if (espera || (lugares && !cambiaGeometria && !cambiabaGeometria && paso === ultimoPaso)) return;
     cambiabaGeometria = cambiaGeometria;
     ultimoPaso = paso;
-    ultimoTitulo = titulo.textContent;
     if (medir) {
       const vista = lista.getBoundingClientRect();
       ancho = vista.width;
       alto = vista.height;
       const { paddingLeft, paddingRight } = getComputedStyle(lista);
+      // El espacio para el título se reserva para todos los pasos al medir la vista.
+      titulo.after(medidaTitulo);
+      const fondoTitulo = Math.max(...pasos.map(({ nombre }) => {
+        medidaTitulo.textContent = nombre;
+        return medidaTitulo.getBoundingClientRect().bottom;
+      }));
+      medidaTitulo.remove();
       limite = {
         izquierda: parseFloat(paddingLeft),
         derecha: ancho - parseFloat(paddingRight),
-        arriba: titulo.getBoundingClientRect().bottom - vista.top + margen,
+        arriba: fondoTitulo - vista.top + margen,
         abajo: controles.getBoundingClientRect().top - vista.top - margen,
       };
-      alturaTitulo = titulo.clientHeight;
       interfaz = Array.from(botones, (boton) => boton.getBoundingClientRect())
         .map(({ left, top, width, height }) => ({
           x: left - vista.left, y: top - vista.top, ancho: width, alto: height,
@@ -592,13 +606,14 @@ export function crearEtiquetas(lista, titulo, controles) {
       medir = false;
     }
 
-    function calcularRutas({ exterior, abertura: puntosAbertura }, proceso, comun, conservar = true) {
+    function prepararRutas({ exterior, abertura: puntosAbertura }, proceso, fijas) {
       const silueta = proyectarSilueta(exterior, camara, ancho, alto);
       const abertura = proyectarSilueta([puntosAbertura], camara, ancho, alto);
       proyectado.copy(puntosAbertura.at(-1)).lerp(puntosAbertura.at(-2), 0.5).project(camara);
       abertura.centroX = (proyectado.x + 1) * ancho / 2;
-      const activas = etiquetas.filter(({ id }) => (enfoque ? nombresEnfoque : nombresFijos).has(id) || proceso.includes(id));
-      return activas.map((etiqueta) => {
+      const nombres = enfoque ? nombresEnfoque : nombresFijos;
+      const activas = etiquetas.filter(({ id }) => (!fijas || fijas.has(id)) && (nombres.has(id) || proceso.includes(id)));
+      const muestras = activas.map((etiqueta) => {
         const { id } = etiqueta;
         const anclas = [];
         for (const { pieza, punto: ubicar } of anclajes[id]) {
@@ -613,47 +628,80 @@ export function crearEtiquetas(lista, titulo, controles) {
           anclas.push({ x, y });
           if (anclas.length === (muestrasPorPieza[id] ?? 6)) break;
         }
+        return { etiqueta, anclas };
+      });
+      return { silueta, abertura, muestras };
+    }
+
+    function calcularRutas({ silueta, abertura, muestras }, { reticula, fijas, tolerancia } = {}) {
+      return muestras.map(({ etiqueta, anclas }) => {
         const opciones = new Map();
-        const fija = conservar && !comun ? lugares.get(id)?.caja : undefined;
+        const cajas = new Map();
+        const fija = fijas?.get(etiqueta.id).caja;
         for (const [preferencia, ancla] of anclas.entries()) {
-          buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertura, interfaz, opciones, fija, comun);
+          buscarPosiciones(etiqueta, ancla, preferencia, limite, silueta, abertura, interfaz,
+            opciones, cajas, { fija, reticula, tolerancia });
         }
-        return [id, opciones];
+        return [etiqueta.id, opciones];
       });
     }
 
-    if (!espera && !vistaEstable && !cambiaGeometria) {
-      lugares = lugaresComunes(muestrear((contorno, proceso) => calcularRutas(contorno, proceso, true)));
-      vistaEstable = true;
+    if (!espera && !lugares) {
+      const muestras = muestrear(prepararRutas);
+      const visibles = muestras.map(({ muestras }) => muestras.filter(({ anclas }) => anclas.length));
+      const total = visibles.reduce((suma, activas) => suma + activas.length, 0);
+      let cubiertas = -1;
+
+      function probarLugares(rutas) {
+        const candidatos = lugaresComunes(rutas);
+        const cobertura = visibles.reduce((suma, activas, paso) => suma
+          + activas.filter(({ etiqueta }) => candidatos.get(etiqueta.id)?.porPaso[paso]).length, 0);
+        if (cobertura <= cubiertas) return;
+        lugares = candidatos;
+        cubiertas = cobertura;
+      }
+
+      function probarReticulas(tolerancia) {
+        const rutas = muestras.map((muestra) => calcularRutas(muestra, { reticula: 8, tolerancia }));
+        probarLugares(rutas);
+        if (cubiertas === total) return;
+        // Una retícula más fina abre espacio para los casos en que dos rutas quedan muy cerca.
+        const alternativas = muestras.map((muestra) => calcularRutas(muestra, { reticula: 6, tolerancia }));
+        probarLugares(alternativas);
+        if (cubiertas < total) {
+          probarLugares(rutas.map((rutasPaso, i) => rutasPaso.map(([id, opciones], j) => (
+            [id, new Map([...opciones, ...alternativas[i][j][1]])]
+          ))));
+        }
+      }
+
+      probarReticulas();
+      if (cubiertas < total) {
+        // Si los rótulos compiten por el mismo borde, se prueba también una salida cercana.
+        probarReticulas(salidaAlternativa);
+      }
     }
 
-    let posiciones = vistaEstable && !cambiaGeometria
-      ? new Map([...lugares].map(([id, opcion]) => [id, opcion.porPaso[paso]]))
-      : new Map();
-    const faltanLugares = [...nombresFijos, ...pasos[paso].nombres]
-      .some((id) => (!enfoque || nombresEnfoque.has(id) || pasos[paso].nombres.includes(id)) && !posiciones.get(id));
-    if (faltanLugares) {
-      const rutas = calcularRutas(contornos(), pasos[paso].nombres, false).map(([id, opciones]) => ({
-        id, opciones: [...opciones.values()].sort((a, b) => a.costo - b.costo),
-      }));
-      for (const { id, opciones } of rutas) {
-        if (!posiciones.get(id) && lugares.has(id)) posiciones.set(id, opciones[0]);
+    let posiciones;
+    if (!lugares) {
+      // Mientras gira la cámara se muestra una distribución provisional para la vista actual.
+      posiciones = acomodar(calcularRutas(prepararRutas(contornos(), pasos[paso].nombres))
+        .map(([id, opciones]) => ({ id, opciones: [...opciones.values()].sort((a, b) => a.costo - b.costo) })));
+    } else {
+      posiciones = new Map();
+      for (const { id, caja, porPaso } of lugares.values()) {
+        const ruta = porPaso[paso];
+        if (ruta) posiciones.set(id, cambiaGeometria ? { id, caja, tramos: [] } : ruta);
       }
-      const ocupados = [...posiciones.values()].filter(Boolean);
-      const libres = rutas.filter(({ id }) => !lugares.has(id));
-      for (const [id, opcion] of acomodar(libres.map(({ id, opciones }) => ({
-        id, opciones: opciones.filter((opcion) => ocupados.every((otra) => !obstruye(opcion, otra))),
-      })))) posiciones.set(id, opcion);
-      if (vistaEstable && !cambiaGeometria && rutas.some(({ id }) => !posiciones.get(id))) {
-        const alternativas = calcularRutas(contornos(), pasos[paso].nombres, false, false);
-        const sinHuecos = acomodar(alternativas.map(([id, opciones]) => {
-          const actual = posiciones.get(id);
-          const ordenadas = [...opciones.values()].sort((a, b) => a.costo - b.costo);
-          return { id, opciones: actual
-            ? [actual, ...ordenadas.map((opcion) => ({ ...opcion, costo: opcion.costo + 1600 }))]
-            : ordenadas };
-        }));
-        if (sinHuecos.size > rutas.filter(({ id }) => posiciones.get(id)).length) posiciones = sinHuecos;
+      if (cambiaGeometria) {
+        // Durante el cambio de paso solo se ajusta el conector a la geometría que se está dibujando.
+        const rutas = prepararRutas(contornos(), pasos[paso].nombres, posiciones);
+        for (const [id, opciones] of calcularRutas(rutas, { fijas: posiciones, tolerancia: salidaAlternativa })) {
+          const otras = [...posiciones.values()].filter((opcion) => opcion.id !== id);
+          const ruta = [...opciones.values()].sort((a, b) => a.costo - b.costo)
+            .find((opcion) => otras.every((otra) => !obstruye(opcion, otra)));
+          if (ruta) posiciones.set(id, ruta);
+        }
       }
     }
     for (const { id, elemento, texto, punto, lineas } of etiquetas) {
@@ -662,7 +710,8 @@ export function crearEtiquetas(lista, titulo, controles) {
       if (!posicion) continue;
       const { caja, tramos, ancla } = posicion;
       texto.style.transform = `translate(${caja.x}px, ${caja.y}px)`;
-      punto.style.transform = `translate(${ancla.x}px, ${ancla.y}px)`;
+      punto.hidden = !ancla;
+      if (ancla) punto.style.transform = `translate(${ancla.x}px, ${ancla.y}px)`;
       for (const [i, linea] of lineas.entries()) {
         const tramo = tramos[i];
         linea.hidden = !tramo;
