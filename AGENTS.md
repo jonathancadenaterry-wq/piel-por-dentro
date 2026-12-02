@@ -54,8 +54,9 @@ el sebo y el pus con clearcoat brillante. Iluminación suave: HemisphereLight
   Limitar el giro para no ver por debajo del bloque ni perderse.
 - Botón **«Vista inicial»** (y doble toque) para volver al ángulo de partida.
 - **Selector de pasos** abajo: botones ◀ y ▶ más una fila de botones numerados
-  (1 a 9) para saltar directo a cualquier paso.
-- Arriba, el **nombre del paso** en una palabra grande en blanco, letra redondeada
+  (1 a 4) para saltar directo a cualquier paso.
+- Arriba, el **nombre del paso** en letras grandes en blanco (si no cabe en el
+  ancho del celular, 390 px, va en dos líneas), letra redondeada
   muy gruesa (fuente instalada con @fontsource, por ejemplo Fredoka o Nunito Black),
   con sombra oscura suave.
 - Interruptor **«Nombres»** (apagado por defecto) que muestra etiquetas flotantes
@@ -70,23 +71,23 @@ el sebo y el pus con clearcoat brillante. Iluminación suave: HemisphereLight
 Definir los pasos en **un solo archivo** `src/contenido/pasos.js` (nombre y estado
 de cada pieza), para poder cambiar nombres u orden sin tocar el resto del código.
 
-1. **PIEL SANA** — Folículo limpio; una gota pequeña de sebo sale de la glándula y sube por el pelo hasta la superficie.
-2. **SEBO** — La glándula sebácea crece y el folículo se llena de mucho sebo.
-3. **CÉLULAS MUERTAS** — Escamas de células muertas se acumulan en la entrada del poro y se mezclan con el sebo.
-4. **TAPÓN** — Sebo y células forman un tapón compacto que cierra el poro; el folículo empieza a ensancharse. Por fuera aún no se nota.
-5. **PUNTO BLANCO** — Poro cerrado: la superficie se levanta en un bultito blanco (comedón cerrado).
-6. **PUNTO NEGRO** — Poro abierto: la punta del tapón asoma y se ve oscura (comedón abierto).
-7. **BACTERIAS** — Dentro del folículo tapado y muy dilatado aparecen y se multiplican bacterias en forma de cápsula.
-8. **INFLAMACIÓN** — Llegan glóbulos blancos por los vasos; el tejido alrededor se pone rosado-rojo y se hincha.
-9. **PUS** — Se forma una masa de pus que sube y levanta la superficie: grano con punta blanca y piel enrojecida alrededor.
+Son **4 pasos** (decisión de la esteticista y de Jonathan, 1-dic-2026; antes eran 9):
 
-En los pasos 5 y 6 basta con cambiar la forma de la boca del poro (cerrado o
-abierto) del mismo folículo. Del paso 7 en adelante se continúa desde el poro cerrado.
+1. **PIEL SANA** — Folículo limpio, con su pelo; la glándula sebácea, unida al canal por un conducto corto, deja un hilo fino de sebo junto al pelo, dentro del canal.
+2. **SEBO Y CÉLULAS MUERTAS** — La glándula crece y el sebo llena el canal; escamitas blanquecinas de la pared se mezclan con el sebo y forman en la salida un tapón color crema amarillento; el canal empieza a ensancharse debajo. Por fuera, apenas un puntito de sebo en el poro, sin bulto.
+3. **PROLIFERACIÓN BACTERIANA** — El folículo, dilatado como un quiste, está lleno de un tapón compacto en capas, con el pelo atrapado dentro; en el tapón se multiplican muchísimas bacterias (bastoncitos morados), nunca fuera de él. La glándula se achica. Por fuera, un bultito del color de la piel con un puntito blanquecino al centro: la espinilla.
+4. **RUPTURA E INFLAMACIÓN** — La pared del folículo se rompe y el contenido sale a la dermis; alrededor, una zona roja e hinchada, con los vasos cercanos más rojos y gruesos; llegan defensas (glóbulos blancos) desde los vasos hacia la grieta, y en la parte alta del folículo se forma una bolsa de pus. Por fuera, un bulto rojo redondeado con el centro amarillo blanquecino y un halo rojo.
+
+**Punto negro en un folículo vecino:** junto al folículo principal hay un segundo
+folículo, más chico, con su propio pelo y su glándula sebácea unida por un conducto.
+Desde el paso 2 tiene el poro abierto y ensanchado y un tapón color crema amarillento
+cuya punta, la que toca el aire, es negra o marrón oscuro (comedón abierto). Queda
+igual en los pasos 3 y 4, sin inflamarse.
 
 ## Forma de trabajo
 - Trabajar por fases y terminar cada una funcionando antes de la siguiente:
   1. Maqueta 3D de la piel sana + giro, zoom y «Vista inicial».
-  2. Los 9 pasos con el selector y las animaciones entre pasos.
+  2. Los pasos con el selector y las animaciones entre pasos.
   3. Interruptor «Nombres».
   4. PWA sin internet + publicación en GitHub Pages.
 - Código ordenado en módulos (`escena/`, `piezas/`, `pasos/`, `ui/`, `contenido/`),
