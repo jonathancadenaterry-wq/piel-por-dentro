@@ -69,14 +69,20 @@ export function unionEpidermis(x, z) {
   // La dermis asciende junto al folículo vecino para alojar el racimo bajo las cuatro franjas.
   const juntoAlVecino = (1 - MathUtils.smoothstep(Math.abs(x - (poroVecino.x - 0.34)), 0.22, 0.43))
     * MathUtils.smoothstep(z, 0.84, 1.17);
-  const techoDermis = MathUtils.lerp(ondas, 1.245 + (ondas - 0.95) * 0.23, juntoAlVecino);
+  // La unión sube localmente sobre el racimo principal y conserva las ondas de la capa basal.
+  const juntoAlPrincipal = (1 - MathUtils.smoothstep(Math.abs(x - 0.77), 0.40, 0.66))
+    * MathUtils.smoothstep(z, 0.87, 1.13);
+  const techoDermis = MathUtils.lerp(ondas,
+    1.245 + (ondas - 0.95) * 0.23, juntoAlVecino);
+  const techoConGlandula = MathUtils.lerp(techoDermis,
+    1.19 + (ondas - 0.95) * 0.23, juntoAlPrincipal);
   const u = (x - inicioEscalon) / (ancho - inicioEscalon);
   const v = (inicioBajo - z) / (inicioBajo + fondo);
   const papila = (0.5 - 0.5 * Math.cos(u * columnasPapilas * 2 * Math.PI))
     * (0.5 - 0.5 * Math.cos(v * filasPapilas * 2 * Math.PI));
   const repisa = MathUtils.smoothstep(x, inicioEscalon - 0.12, inicioEscalon)
     * (1 - MathUtils.smoothstep(z, inicioBajo, inicioBajo + 0.15));
-  return MathUtils.lerp(techoDermis, 0.88 + 0.155 * papila ** 0.82, repisa);
+  return MathUtils.lerp(techoConGlandula, 0.88 + 0.155 * papila ** 0.82, repisa);
 }
 
 function unionGrasa(x, z) {
@@ -133,7 +139,8 @@ function relieveSuperficie(punto, forma, dx, dz) {
   const inflamado = forma === 'inflamacion';
   if (!inflamado && forma !== 'cerrado') return punto;
   const radio = Math.hypot(dx / (inflamado ? 0.87 : 0.42), (dz + 0.16) / (inflamado ? 0.48 : 0.29));
-  const relieve = 1 - MathUtils.smoothstep(radio, 0, 1);
+  const relieve = inflamado ? 1 - MathUtils.smoothstep(radio, 0, 1)
+    : Math.sqrt(Math.max(0, 1 - radio ** 2)) * (1 - MathUtils.smoothstep(radio, 0.72, 1));
   punto.y += (inflamado ? 0.43 : 0.37) * relieve;
   const halo = inflamado ? 0.93 * (1 - MathUtils.smoothstep(radio, 0.30, 1))
     : 1 - MathUtils.smoothstep(radio, 0.55, 0.96);
@@ -518,7 +525,7 @@ export function crearBloque() {
     { inicio: filaMedia, fin: filaBaja, cota: nivelEspinoso,
       material: arcilla(0x9ebeb9, { map: texturaCelulas(true) }) },
     { inicio: filaBaja, fin: filasTapa, cota: 0,
-      material: arcilla(0xfff7ee, { map: texturaPapilas(), roughness: 0.80, sheen: 0 }) },
+      material: arcilla(0xffffff, { map: texturaPapilas(), roughness: 0.80, sheen: 0 }) },
   ];
   for (const { inicio, fin, cota, material } of niveles) {
     const alFondo = fin === filasTapa;

@@ -66,27 +66,25 @@ export function crearFoliculo() {
   grupo.add(bulbo);
 
   const ladoGlandula = new Group();
-  const alturaConducto = MathUtils.lerp(fondoFoliculo, alturaPiel, 0.68);
-  const borde = ejeFoliculo(alturaConducto) + perfilFoliculo(alturaConducto).radio * 0.88;
+  const alturaConducto = MathUtils.lerp(fondoFoliculo, alturaPiel, 0.76);
+  const borde = ejeFoliculo(alturaConducto) + perfilFoliculo(alturaConducto).radio * 0.96;
   ladoGlandula.position.set(borde, alturaConducto, 1.21);
   const canal = curva([
-    [-0.131, 0, -0.053], [-0.091, -0.127, 0.010], [0.037, -0.192, 0.081], [0.235, -0.215, 0.078],
+    [-0.151, 0.014, -0.053], [-0.077, -0.002, 0.059], [0.021, -0.024, 0.112], [0.164, -0.040, 0.079],
   ]);
   const ducto = conducto(canal, 0.042, 0.012);
   ladoGlandula.add(ducto);
   grupo.add(ladoGlandula);
 
   const lobulos = [
-    [0.12, -0.074, 0.05, 0.148, 0.090, 0.114, 0.32],
-    [0.29, -0.113, 0.04, 0.155, 0.105, 0.116, -0.25],
-    [0.47, -0.139, 0.05, 0.158, 0.112, 0.111, 0.28],
-    [0.29, -0.175, 0.12, 0.148, 0.099, 0.107, 0.3],
-    [0.40, -0.188, 0.066, 0.143, 0.091, 0.106, -0.28],
-    [0.14, -0.180, 0.05, 0.141, 0.094, 0.100, 0.28],
+    [0.124, -0.010, 0.052, 0.148, 0.070, 0.114, 0.14],
+    [0.282, -0.027, 0.041, 0.155, 0.078, 0.116, -0.20],
+    [0.450, -0.049, 0.050, 0.158, 0.086, 0.111, 0.22],
+    [0.286, -0.087, 0.120, 0.148, 0.071, 0.107, 0.23],
+    [0.402, -0.107, 0.066, 0.143, 0.075, 0.106, -0.19],
+    [0.130, -0.090, 0.055, 0.141, 0.069, 0.100, 0.22],
   ];
   const grupoGlandula = new Group();
-  // La boca queda más alta que el racimo, bajo las ondas de la capa basal.
-  grupoGlandula.position.y = -0.165;
   ladoGlandula.add(grupoGlandula);
   for (const [x, y, z, rx, ry, rz, rotacion] of lobulos) {
     const lobulo = elipsoide(glandula, [x, y, z], [rx, ry, rz], esferita);
@@ -150,8 +148,8 @@ export function crearFoliculo() {
 
   const trayectoSebo = curva([
     ...[0.94, 0.65, 0.31, 0].map((t) => canal.getPoint(t).add(ladoGlandula.position).toArray()),
-    [ejeFoliculo(0.98) + 0.06, 0.98, ejeFoliculoZ(0.98) + 0.031],
-    [ejeFoliculo(1.14) + 0.06, 1.14, ejeFoliculoZ(1.14) + 0.02],
+    [ejeFoliculo(1.13) + 0.06, 1.13, ejeFoliculoZ(1.13) + 0.031],
+    [ejeFoliculo(1.23) + 0.06, 1.23, ejeFoliculoZ(1.23) + 0.02],
     [ejeFoliculo(alturaPiel) + 0.06, alturaPiel + 0.03, centroPoroZ],
     [0.28, 1.46, centroPoroZ - 0.09], [0.28, 1.45, centroPoroZ - 0.17],
   ]);
@@ -159,8 +157,8 @@ export function crearFoliculo() {
     roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.14, sheen: 0,
   });
   const hilo = tubo(curva([
-    [0.26, 0.866, 1.088], [0.164, 0.93, 1.006], [0.181, 1.063, 0.974],
-    [0.226, 1.21, 0.962], [0.236, 1.32, 0.934],
+    canal.getPoint(0).add(ladoGlandula.position).toArray(),
+    [0.181, 1.13, 1.001], [0.226, 1.21, 0.962], [0.236, 1.32, 0.934],
   ]), 0.023, materialSebo, 20, 7);
   const seboConducto = tubo(curva([0.20, 0.35, 0.54, 0.72, 1].map((t) =>
     canal.getPoint(t).add(new Vector3(0, -0.004, 0.005)).toArray())), 0.023, materialSebo, 16, 8);

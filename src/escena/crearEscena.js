@@ -260,7 +260,8 @@ export function crearEscena(lienzo, actualizarEtiquetas) {
     // En vertical queda aire sobre la lesión para los nombres y el título.
     encuadres = [
       { objetivo: new Vector3(0, vertical ? 0.32 : -0.28, 0),
-        inclinacion: vertical ? 1.19 : 1.25, distancia: Math.max(distanciaPorAltura, distanciaPorAncho) },
+        // En horizontal la vista inicial también deja ver el piso de papilas.
+        inclinacion: 1.19, distancia: Math.max(distanciaPorAltura, distanciaPorAncho) },
       { objetivo: new Vector3(-0.32, vertical ? 0.82 : 0.62, 0.80),
         inclinacion: vertical ? 1.19 : 1.25, distancia: Math.max(6.8, 7.38 / aspecto) },
     ];

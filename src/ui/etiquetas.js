@@ -301,6 +301,9 @@ function relacion(a, b) {
   if (nivelA >= 0 && nivelB >= 0 && (a.caja.y - b.caja.y) * Math.sign(nivelA - nivelB) < 16) return -1;
   if (a.ancla && b.ancla && (a.ancla.x - b.ancla.x) ** 2 + (a.ancla.y - b.ancla.y) ** 2 < separacionPuntos ** 2) return -1;
   const separadas = (a.id === 'nervios' && b.id === 'sudoripara') || (a.id === 'sudoripara' && b.id === 'nervios');
+  const separarBordes = a.abertura?.despejarIzquierda
+    && ((a.id === 'foliculo' && b.id === 'sudoripara') || (a.id === 'sudoripara' && b.id === 'foliculo'));
+  if (separarBordes && a.sentido === b.sentido) return -1;
   let cruces = 0;
   for (const tramo of a.tramos) {
     for (const otro of b.tramos) {

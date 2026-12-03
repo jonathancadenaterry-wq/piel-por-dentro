@@ -94,7 +94,9 @@ export function texturaPapilas() {
   lienzo.width = 256;
   lienzo.height = 192;
   const contexto = lienzo.getContext('2d');
-  contexto.fillStyle = '#f4e6d7';
+  // El piso recibe más luz directa que la cara del corte.
+  const dermis = '#cda88f';
+  contexto.fillStyle = dermis;
   contexto.fillRect(0, 0, lienzo.width, lienzo.height);
   const ancho = lienzo.width / columnasPapilas;
   const alto = lienzo.height / filasPapilas;
@@ -104,8 +106,8 @@ export function texturaPapilas() {
       const x = (columna + 0.5) * ancho;
       const y = (fila + 0.5) * alto;
       const luz = contexto.createRadialGradient(x, y, 5, x, y, 30);
-      luz.addColorStop(0, '#fffaf1');
-      luz.addColorStop(1, '#f4e6d7');
+      luz.addColorStop(0, '#d5b398');
+      luz.addColorStop(1, dermis);
       contexto.fillStyle = luz;
       contexto.fillRect(x - ancho / 2, y - alto / 2, ancho, alto);
       if ((fila + columna) % 3 === 0) continue;
