@@ -37,3 +37,10 @@ if (escena) {
   });
   nombres.hidden = enfoque.hidden = false;
 }
+
+// Service worker (modo sin internet): solo en la versión compilada, nunca en «npm run dev».
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((error) => console.warn('Sin modo sin internet:', error));
+  });
+}
