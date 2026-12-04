@@ -1,4 +1,4 @@
-// Configuración de Vite: rutas relativas (la app vive en /piel-por-dentro/ de GitHub Pages)
+// Configuración de Vite: base «/piel-por-dentro/» (la app vive ahí en GitHub Pages; el resto de las rutas son relativas)
 // y un service worker propio, sin dependencias, que se escribe al compilar.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -109,6 +109,6 @@ function serviceWorkerPropio() {
 }
 
 export default defineConfig({
-  base: './',
+  base: '/piel-por-dentro/',
   plugins: [serviceWorkerPropio()],
 });
